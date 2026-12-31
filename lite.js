@@ -180,9 +180,10 @@ export function configureLiteChat({ systemInstruction }) {
     let response;
     try {
       response=await fetch('https://openrouter.ai/api/v1/chat/completions',{method:'POST',signal:controller.signal,
-        headers:{'Authorization':'Bearer '+apiKey,'Content-Type':'application/json','HTTP-Referer':'https://yemot-web-lite.onrender.com','X-Title':'גלישה קלה'},
+        headers:{'Authorization':'Bearer '+apiKey,'Content-Type':'application/json','HTTP-Referer':'https://yemot-web-lite.onrender.com','X-Title':'WebLite'},
         body:JSON.stringify({model:'openrouter/free',messages,temperature:0.5})});
     } catch(error) {
+      console.error('OpenRouter request failed:', error?.message || error);
       if(error.name==='AbortError') throw Object.assign(new Error('הצ׳אט התעכב יותר מדי. נסה שוב.'),{status:408,publicMessage:true});
       throw Object.assign(new Error('לא ניתן להתחבר כרגע לשירות הצ׳אט.'),{status:502,publicMessage:true});
     } finally {clearTimeout(timer);}
