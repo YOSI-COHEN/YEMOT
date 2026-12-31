@@ -101,14 +101,13 @@ function escapeHtml(value) {
 
 function simplifyHtml(source, pageUrl, preserveForms = false) {
   let html = source.replace(/<!--[\s\S]*?-->/g, '');
-  const removable = preserveForms
-    ? 'script|style|noscript|iframe|frame|frameset|object|embed|svg|canvas|video|audio|picture|nav|footer|header|aside'
-    : 'script|style|noscript|iframe|frame|frameset|object|embed|svg|canvas|video|audio|picture|form|button|input|select|textarea|nav|footer|header|aside';
-  html = html.replace(new RegExp('<(' + removable + ')\\\\b[^>]*>[\\\\s\\\\S]*?<\\\\/\\\\1\\\\s*>', 'gi'), '');
-  const removableVoid = preserveForms
-    ? 'script|style|link|meta|base|iframe|frame|object|embed|source|img'
-    : 'script|style|link|meta|base|iframe|frame|object|embed|source|img|input|button|form';
-  html = html.replace(new RegExp('<(' + removableVoid + ')\\\\b[^>]*\\\\/?>', 'gi'), '');
+  if (preserveForms) {
+    html = html.replace(/<(script|style|noscript|iframe|frame|frameset|object|embed|svg|canvas|video|audio|picture|nav|footer|header|aside)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '');
+    html = html.replace(/<(script|style|link|meta|base|iframe|frame|object|embed|source|img)\b[^>]*\/?>/gi, '');
+  } else {
+    html = html.replace(/<(script|style|noscript|iframe|frame|frameset|object|embed|svg|canvas|video|audio|picture|form|button|input|select|textarea|nav|footer|header|aside)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '');
+    html = html.replace(/<(script|style|link|meta|base|iframe|frame|object|embed|source|img|input|button|form)\b[^>]*\/?>/gi, '');
+  }
   html = html.replace(/<([a-z][a-z0-9:-]*)\b([^>]*)>/gi, (whole, tag, attrs) => {
     const clean = attrs
       .replace(/\s+on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
@@ -128,7 +127,7 @@ function simplifyHtml(source, pageUrl, preserveForms = false) {
       } catch { return '<a' + before + '>'; }
     });
   if (preserveForms) {
-    html = html.replace(/<form\\b[^>]*>/gi, '<form method="get" action="/lite/google-search">');
+    html = html.replace(/<form\b[^>]*>/gi, '<form method="get" action="/lite/google-search">');
   }
   html = html.replace(/<\/?(?:font|center|small|big|strike|marquee)\b[^>]*>/gi, '');
   const title = (html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '')
