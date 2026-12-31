@@ -1,0 +1,160 @@
+import express from 'express';
+import { lookup } from 'node:dns/promises';
+import { isIP } from 'node:net';
+
+export const liteRouter = express.Router();
+const MAX_BYTES = 1500000;
+const TIMEOUT_MS = 12000;
+
+function isPublicAddress(address) {
+  const version = isIP(address);
+  if (version === 4) {
+    const p = address.split('.').map(Number);
+    const a = p[0], b = p[1];
+    return !(a === 0 || a === 10 || a === 127 ||
+      (a === 100 && b >= 64 && b <= 127) ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) || (a === 192 && b === 0) ||
+      (a === 198 && (b === 18 || b === 19)) || a >= 224);
+  }
+  if (version === 6) {
+    const ip = address.toLowerCase();
+    return ip !== '::' && ip !== '::1' && !ip.startsWith('fc') &&
+      !ip.startsWith('fd') && !/^fe[89ab]/.test(ip) && !ip.startsWith('::ffff:');
+  }
+  return false;
+}
+
+async function validatePublicUrl(value) {
+  let url;
+  try { url = new URL(value); } catch { throw new Error('כתובת האתר אינה תקינה'); }
+  if (!['http:', 'https:'].includes(url.protocol)) throw new Error('אפשר לפתוח רק כתובות HTTP או HTTPS');
+  if (url.username || url.password) throw new Error('כתובת עם פרטי התחברות אינה נתמכת');
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (!host || host === 'localhost' || host.endsWith('.localhost') ||
+      host.endsWith('.local') || host.endsWith('.internal')) throw new Error('הכתובת אינה ציבורית');
+  if (isIP(host)) {
+    if (!isPublicAddress(host)) throw new Error('הכתובת אינה ציבורית');
+  } else {
+    let records;
+    try { records = await lookup(host, { all: true, verbatim: true }); }
+    catch { throw new Error('לא ניתן למצוא את האתר'); }
+    if (!records.length || records.some(r => !isPublicAddress(r.address))) {
+      throw new Error('האתר אינו נגיש דרך השירות הזה');
+    }
+  }
+  url.hash = '';
+  return url;
+}
+
+async function fetchPage(startUrl) {
+  let url = await validatePublicUrl(startUrl);
+  for (let redirects = 0; redirects <= 4; redirects++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+    let response;
+    try {
+      response = await fetch(url, {
+        method: 'GET', redirect: 'manual', signal: controller.signal,
+        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; WebLite/1.0)', 'Accept': 'text/html,text/plain;q=0.9' }
+      });
+    } finally { clearTimeout(timer); }
+
+    if ([301, 302, 303, 307, 308].includes(response.status)) {
+      const location = response.headers.get('location');
+      if (!location || redirects === 4) throw new Error('האתר הפנה לכתובת נוספת מדי פעמים');
+      url = await validatePublicUrl(new URL(location, url).href);
+      continue;
+    }
+    if (!response.ok) throw new Error('האתר החזיר שגיאה: ' + response.status);
+    const type = (response.headers.get('content-type') || '').toLowerCase();
+    if (!type.includes('text/html') && !type.includes('text/plain') && !type.includes('application/xhtml')) {
+      throw new Error('האתר אינו מחזיר דף טקסט או HTML');
+    }
+    if (Number(response.headers.get('content-length') || 0) > MAX_BYTES) throw new Error('הדף גדול מדי להצגה בטלפון');
+    const reader = response.body && response.body.getReader();
+    if (!reader) throw new Error('לא התקבל תוכן מהאתר');
+    const chunks = [];
+    let total = 0;
+    while (true) {
+      const part = await reader.read();
+      if (part.done) break;
+      total += part.value.byteLength;
+      if (total > MAX_BYTES) { await reader.cancel(); throw new Error('הדף גדול מדי להצגה בטלפון'); }
+      chunks.push(part.value);
+    }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+    return { url: url.href, type, text: new TextDecoder('utf-8', { fatal: false }).decode(bytes) };
+  }
+  throw new Error('לא ניתן לפתוח את האתר');
+}
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, ch => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[ch]);
+}
+
+function simplifyHtml(source, pageUrl) {
+  let html = source.replace(/<!--[\s\S]*?-->/g, '');
+  html = html.replace(/<(script|style|noscript|iframe|frame|frameset|object|embed|svg|canvas|video|audio|picture|form|button|input|select|textarea|nav|footer|header|aside)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '');
+  html = html.replace(/<(script|style|link|meta|base|iframe|frame|object|embed|source|img|input|button|form)\b[^>]*\/?>/gi, '');
+  html = html.replace(/<([a-z][a-z0-9:-]*)\b([^>]*)>/gi, (whole, tag, attrs) => {
+    const clean = attrs
+      .replace(/\s+on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+      .replace(/\s+style\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+      .replace(/\s+(src|srcset|poster|background|action|formaction)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+      .replace(/\s+href\s*=\s*("javascript:[^"]*"|'javascript:[^']*'|javascript:[^\s>]+)/gi, '');
+    return '<' + tag + clean + '>';
+  });
+  html = html.replace(/<a\b([^>]*?)href\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))([^>]*)>/gi,
+    (whole, before, quoted, doubleUrl, singleUrl, bareUrl, after) => {
+      const raw = doubleUrl || singleUrl || bareUrl || '';
+      if (!raw || raw.startsWith('#') || /^mailto:/i.test(raw)) return '<a' + before + '>';
+      try {
+        const absolute = new URL(raw, pageUrl);
+        if (!['http:', 'https:'].includes(absolute.protocol)) return '<a' + before + '>';
+        return '<a href="/lite?url=' + encodeURIComponent(absolute.href) + '"' + after + '>';
+      } catch { return '<a' + before + '>'; }
+    });
+  html = html.replace(/<\/?(?:font|center|small|big|strike|marquee)\b[^>]*>/gi, '');
+  const title = (html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '')
+    .replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim().slice(0, 100);
+  const body = html.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i)?.[1] || html;
+  return { title: title || pageUrl, body: body };
+}
+
+function pageShell(content, title, currentUrl) {
+  const refresh = currentUrl ? '/lite?url=' + encodeURIComponent(currentUrl) : '/lite';
+  return '<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8">' +
+    '<meta name="viewport" content="width=device-width,initial-scale=1"><title>' + escapeHtml(title || 'גלישה קלה') + '</title>' +
+    '<style>body{font-family:Arial,sans-serif;font-size:18px;line-height:1.55;margin:10px;background:#fff;color:#111}a{color:#0645ad}input{font-size:17px;width:96%;padding:7px;margin:5px 0}button{font-size:17px;padding:7px 14px}hr{margin:14px 0}img,video,iframe{display:none}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style></head><body>' +
+    '<div><a href="/lite">דף הבית</a> | <a href="' + escapeHtml(refresh) + '">רענן</a></div><hr>' +
+    content + '<hr><div><a href="/lite">כתובת אחרת</a></div></body></html>';
+}
+
+liteRouter.get('/', async (req, res) => {
+  const requested = String(req.query.url || '').trim();
+  if (!requested) {
+    const home = '<h2>גלישה קלה</h2><p>הזן כתובת אתר לפתיחה בגרסה פשוטה וחסכונית.</p>' +
+      '<form method="get" action="/lite"><input name="url" type="text" placeholder="https://example.com" dir="ltr">' +
+      '<button type="submit">פתח אתר</button></form><p>השירות מסיר תמונות, סקריפטים ועיצוב כבד כדי להקל על דפדפנים ישנים.</p>';
+    return res.type('html').send(pageShell(home, 'גלישה קלה', ''));
+  }
+  try {
+    const page = await fetchPage(requested);
+    if (page.type.includes('text/plain')) {
+      return res.type('html').send(pageShell('<h3>' + escapeHtml(page.url) + '</h3><pre>' +
+        escapeHtml(page.text) + '</pre>', 'תוכן טקסט', page.url));
+    }
+    const simple = simplifyHtml(page.text, page.url);
+    return res.type('html').send(pageShell('<h3>' + escapeHtml(simple.title) + '</h3><div>' +
+      simple.body + '</div>', simple.title, page.url));
+  } catch (error) {
+    return res.status(400).type('html').send(pageShell('<h3>לא ניתן לפתוח את האתר</h3><p>' +
+      escapeHtml(error.message || 'אירעה שגיאה') + '</p><p><a href="/lite">נסה כתובת אחרת</a></p>', 'שגיאה', ''));
+  }
+});
