@@ -177,17 +177,61 @@ export function configureLiteChat({ systemInstruction }) {
     return answer.trim();
   }
 
-  liteRouter.get('/chat', (req, res) => {
-    const html = '<!doctype html><html><head><meta charset="utf-8">' +
+  const simpleLinksPage = (heading, links) => {
+    const items = links.map(([label, href]) =>
+      '<p><a href="' + href + '">' + label + '</a></p>'
+    ).join('');
+    return '<!doctype html><html><head><meta charset="utf-8">' +
       '<meta name="viewport" content="width=device-width,initial-scale=1">' +
-      '<title>AI Chat Links</title></head><body>' +
-      '<h3>AI CHAT</h3>' +
-      '<p><a href="https://talkai.info/he/">TALKAI - START CHAT</a></p>' +
-      '<p><a href="https://obscurify.ai/">OBSCURIFY - START CHAT</a></p>' +
-      '<p><a href="https://chatgpt.com/">CHATGPT - OFFICIAL SITE</a></p>' +
-      '<p><a href="/lite/">BACK</a></p>' +
+      '<title>' + heading + '</title></head><body>' +
+      '<h3>' + heading + '</h3>' + items +
+      '<p><a href="/lite/">BACK TO HOME</a></p>' +
       '</body></html>';
-    res.status(200).set('Content-Type', 'text/html; charset=utf-8').send(html);
+  };
+
+  const aiLinks = [
+    ['CHATGPT - FREE PLAN', 'https://chatgpt.com/'],
+    ['GOOGLE GEMINI - FREE PLAN', 'https://gemini.google.com/'],
+    ['MICROSOFT COPILOT - FREE', 'https://copilot.microsoft.com/'],
+    ['DEEPSEEK - FREE CHAT', 'https://chat.deepseek.com/'],
+    ['MISTRAL LE CHAT - FREE PLAN', 'https://chat.mistral.ai/'],
+    ['QWEN CHAT - FREE', 'https://chat.qwen.ai/'],
+    ['HUGGINGCHAT - FREE OPEN MODELS', 'https://huggingface.co/chat/'],
+    ['DUCK.AI - PRIVATE AI CHAT', 'https://duck.ai/'],
+    ['PERPLEXITY - FREE PLAN', 'https://www.perplexity.ai/'],
+    ['POE - FREE LIMIT', 'https://poe.com/'],
+    ['TALKAI - FREE CHAT', 'https://talkai.info/he/'],
+    ['OBSCURIFY - AI CHAT', 'https://obscurify.ai/']
+  ];
+
+  const searchEngineLinks = [
+    ['GOOGLE', 'https://www.google.com/'],
+    ['BING', 'https://www.bing.com/'],
+    ['DUCKDUCKGO', 'https://duckduckgo.com/'],
+    ['BRAVE SEARCH', 'https://search.brave.com/'],
+    ['YAHOO SEARCH', 'https://search.yahoo.com/'],
+    ['ECOSIA', 'https://www.ecosia.org/'],
+    ['STARTPAGE', 'https://www.startpage.com/'],
+    ['QWANT', 'https://www.qwant.com/'],
+    ['MOJEEK', 'https://www.mojeek.com/'],
+    ['SWISSCOWS', 'https://swisscows.com/'],
+    ['YANDEX', 'https://yandex.com/'],
+    ['BAIDU', 'https://www.baidu.com/'],
+    ['ASK', 'https://www.ask.com/'],
+    ['WIKIPEDIA SEARCH', '/lite/wiki']
+  ];
+
+  liteRouter.get('/chat', (req, res) => {
+    res.status(200).set('Content-Type', 'text/html; charset=utf-8')
+      .send(simpleLinksPage('FREE AI CHAT SITES', aiLinks));
+  });
+  liteRouter.get('/ai', (req, res) => {
+    res.status(200).set('Content-Type', 'text/html; charset=utf-8')
+      .send(simpleLinksPage('FREE AI CHAT SITES', aiLinks));
+  });
+  liteRouter.get('/search-engines', (req, res) => {
+    res.status(200).set('Content-Type', 'text/html; charset=utf-8')
+      .send(simpleLinksPage('SEARCH ENGINES', searchEngineLinks));
   });
 
   liteRouter.post('/chat/send', async (req, res) => {
@@ -417,7 +461,8 @@ liteRouter.get('/', async (req, res) => {
   const query = String(req.query.q || '').trim();
   if (!requested && !query) {
     const shortcuts = [
-      ['צ\'אט AI', '/lite/chat'],
+      ['צ\'אט AI – אתרי AI חינמיים', '/lite/ai'],
+      ['מנועי חיפוש – כל המנועים', '/lite/search-engines'],
       ['Google – חיפוש בגוגל', 'https://www.google.com/'],
       ['Gmail – דואר אלקטרוני', '/lite?url=' + encodeURIComponent('https://mail.google.com/')],
       ['Google Maps – מפות', '/lite?url=' + encodeURIComponent('https://maps.google.com/')],
