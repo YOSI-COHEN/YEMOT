@@ -136,13 +136,69 @@ function pageShell(content, title, currentUrl) {
     content + '<hr><div><a href="/lite">כתובת אחרת</a></div></body></html>';
 }
 
+function decodeHtml(value) {
+  return String(value || '').replace(/&amp;/g, '&').replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/&#(\\d+);/g, (_, n) => String.fromCharCode(Number(n)));
+}
+function plainText(value) {
+  return decodeHtml(String(value || '').replace(/<[^>]*>/g, '').replace(/\\s+/g, ' ').trim());
+}
+async function searchWeb(query) {
+  const searchUrl = 'https://html.duckduckgo.com/html/?q=' + encodeURIComponent(query);
+  const page = await fetchPage(searchUrl);
+  const results = [];
+  const re = /<a\\b([^>]*class=["'][^"']*result__a[^"']*["'][^>]*)>([\\s\\S]*?)<\\/a>/gi;
+  let match;
+  while ((match = re.exec(page.text)) && results.length < 10) {
+    const hrefMatch = match[1].match(/href=["']([^"']+)["']/i);
+    if (!hrefMatch) continue;
+    let target;
+    try {
+      const link = new URL(decodeHtml(hrefMatch[1]), searchUrl);
+      target = link.searchParams.get('uddg') || link.href;
+      target = decodeURIComponent(target);
+      const safe = await validatePublicUrl(target);
+      const title = plainText(match[2]);
+      if (!title) continue;
+      const after = page.text.slice(re.lastIndex, re.lastIndex + 1800);
+      const snippetMatch = after.match(/class=["'][^"']*result__snippet[^"']*["'][^>]*>([\\s\\S]*?)<\\/[^>]+>/i);
+      results.push({ title, url: safe.href, snippet: snippetMatch ? plainText(snippetMatch[1]) : '' });
+    } catch { /* Ignore non-public or malformed search results. */ }
+  }
+  return results;
+}
+function searchForm(value = '') {
+  return '<form method="get" action="/lite"><input name="q" type="text" value="' +
+    escapeHtml(value) + '" placeholder="חפש בגוגל... או הקלד כתובת אתר" dir="auto">' +
+    '<button type="submit">חפש</button></form>';
+}
+
 liteRouter.get('/', async (req, res) => {
   const requested = String(req.query.url || '').trim();
-  if (!requested) {
-    const home = '<h2>גלישה קלה</h2><p>הזן כתובת אתר לפתיחה בגרסה פשוטה וחסכונית.</p>' +
-      '<form method="get" action="/lite"><input name="url" type="text" placeholder="https://example.com" dir="ltr">' +
-      '<button type="submit">פתח אתר</button></form><p>השירות מסיר תמונות, סקריפטים ועיצוב כבד כדי להקל על דפדפנים ישנים.</p>';
+  const query = String(req.query.q || '').trim();
+  if (!requested && !query) {
+    const home = '<h2>גלישה קלה</h2><p>חפש מילה או שם אתר:</p>' + searchForm() +
+      '<p>אפשר גם להקליד כתובת אתר מלאה. הדפים מוצגים בגרסה פשוטה וחסכונית.</p>';
     return res.type('html').send(pageShell(home, 'גלישה קלה', ''));
+  }
+  if (!requested && query) {
+    if (/^(https?:\\/\\/)/i.test(query) || (/^[a-z0-9.-]+\\.[a-z]{2,}(\\/.*)?$/i.test(query) && !/\\s/.test(query))) {
+      return res.redirect(302, '/lite?url=' + encodeURIComponent(/^https?:\\/\\//i.test(query) ? query : 'https://' + query));
+    }
+    try {
+      const results = await searchWeb(query);
+      const items = results.length ? results.map(item =>
+        '<h3><a href="/lite?url=' + encodeURIComponent(item.url) + '">' + escapeHtml(item.title) +
+        '</a></h3><p>' + escapeHtml(item.url) + '</p><p>' + escapeHtml(item.snippet) + '</p><hr>'
+      ).join('') : '<p>לא נמצאו תוצאות. נסה מילים אחרות.</p>';
+      const content = '<h2>תוצאות חיפוש</h2>' + searchForm(query) + items;
+      return res.type('html').send(pageShell(content, 'חיפוש: ' + query, ''));
+    } catch (error) {
+      const content = '<h2>החיפוש לא הצליח</h2><p>' + escapeHtml(error.message || 'אירעה שגיאה') +
+        '</p>' + searchForm(query);
+      return res.status(502).type('html').send(pageShell(content, 'שגיאת חיפוש', ''));
+    }
   }
   try {
     const page = await fetchPage(requested);
@@ -151,10 +207,10 @@ liteRouter.get('/', async (req, res) => {
         escapeHtml(page.text) + '</pre>', 'תוכן טקסט', page.url));
     }
     const simple = simplifyHtml(page.text, page.url);
-    return res.type('html').send(pageShell('<h3>' + escapeHtml(simple.title) + '</h3><div>' +
+    return res.type('html').send(pageShell(searchForm() + '<h3>' + escapeHtml(simple.title) + '</h3><div>' +
       simple.body + '</div>', simple.title, page.url));
   } catch (error) {
     return res.status(400).type('html').send(pageShell('<h3>לא ניתן לפתוח את האתר</h3><p>' +
-      escapeHtml(error.message || 'אירעה שגיאה') + '</p><p><a href="/lite">נסה כתובת אחרת</a></p>', 'שגיאה', ''));
+      escapeHtml(error.message || 'אירעה שגיאה') + '</p>' + searchForm(), 'שגיאה', ''));
   }
 });
