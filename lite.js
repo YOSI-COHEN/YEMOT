@@ -266,6 +266,14 @@ async function extractResults(html, baseUrl, mode) {
     const re = /<a\b[^>]*href=["']([^"']+)["'][^>]*>[\s\S]*?<h3\b[^>]*>([\s\S]*?)<\/h3>[\s\S]*?<\/a>/gi;
     while ((match = re.exec(html)) && results.length < 10) await add(match[1], match[2]);
   }
+
+  if (!results.length && (mode === 'bing' || mode === 'google')) {
+    const anchors = /<a\\b[^>]*href=["']([^"']+)["'][^>]*>([\\s\\S]*?)<\\/a>/gi;
+    while ((match = anchors.exec(html)) && results.length < 10) {
+      const title = plainText(match[2]);
+      if (title.length >= 3 && title.length <= 180) await add(match[1], title);
+    }
+  }
   return results;
 }
 async function searchWeb(query) {
@@ -378,8 +386,10 @@ liteRouter.get('/', async (req, res) => {
   const query = String(req.query.q || '').trim();
   if (!requested && !query) {
     const home = '<h2>חיפוש באינטרנט</h2>' + searchForm() +
-      '<p><a href="/lite/wiki">חיפוש בוויקיפדיה העברית</a></p>' +
-      '<p><a href="/lite/wiki?title=עמוד ראשי">עמוד ראשי של ויקיפדיה</a></p>';
+      '<p><b>חיפוש בוויקיפדיה:</b></p>' +
+      '<form method="get" action="/lite/wiki"><input name="q" placeholder="חפש בוויקיפדיה העברית" dir="auto"><button type="submit">חפש בוויקיפדיה</button></form>' +
+      '<p><a href="/lite/wiki?title=עמוד ראשי">פתיחת ויקיפדיה העברית</a></p>' +
+      '<p><small>אפשר גם להקליד כתובת אתר מלאה בשורת החיפוש כדי לפתוח אתר.</small></p>';
     return res.type('html').send(pageShell(home, 'גלישה קלה', ''));
   }
   if (!requested && query) {
@@ -395,22 +405,11 @@ liteRouter.get('/', async (req, res) => {
       const content = '<h2>תוצאות חיפוש</h2>' + searchForm(query) + items;
       return res.type('html').send(pageShell(content, 'חיפוש: ' + query, ''));
     } catch (error) {
-      console.warn('General search failed; trying Hebrew Wikipedia:', error?.message || error);
-      try {
-        const results = await searchWikipedia(query);
-        const items = results.map(item =>
-          '<h3><a href="' + item.url + '">' + escapeHtml(item.title) +
-          '</a></h3><p>' + escapeHtml(item.snippet) + '</p><hr>'
-        ).join('');
-        const content = '<h2>תוצאות מוויקיפדיה העברית</h2><p>מנועי החיפוש הכלליים אינם זמינים כרגע; הנה תוצאות מוויקיפדיה.</p>' +
-          searchForm(query) + (items || '<p>לא נמצאו ערכים מתאימים.</p>');
-        return res.type('html').send(pageShell(content, 'חיפוש בוויקיפדיה', ''));
-      } catch (wikiError) {
-        const content = '<h2>החיפוש לא הצליח</h2><p>' + escapeHtml(error.message || 'מנועי החיפוש אינם זמינים') +
-          '</p><p>גם חיפוש ויקיפדיה לא הצליח: ' + escapeHtml(wikiError.message || 'שגיאה') +
-          '</p>' + searchForm(query);
-        return res.status(502).type('html').send(pageShell(content, 'שגיאת חיפוש', ''));
-      }
+      const content = '<h2>החיפוש באינטרנט לא הצליח</h2><p>' +
+        escapeHtml(error.message || 'מנועי החיפוש אינם זמינים כרגע') +
+        '</p><p><a href="/lite/wiki?q=' + encodeURIComponent(query) +
+        '">נסה את אותו חיפוש בוויקיפדיה העברית</a></p>' + searchForm(query);
+      return res.status(502).type('html').send(pageShell(content, 'שגיאת חיפוש', ''));
     }
   }
   try {
