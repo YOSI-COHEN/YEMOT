@@ -2,7 +2,7 @@ import express from 'express';
 import { YemotRouter, ExitError } from 'yemot-router2';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import YemotApi from 'yemot-api';
-import { liteRouter } from './lite.js';
+import { liteRouter, configureLiteChat } from './lite.js';
 
 const app = express();
 app.use(express.urlencoded({ extended: true }));
@@ -140,6 +140,8 @@ async function generateWithRetry(contents, useWebSearch=false) {
   }
   throw lastError;
 }
+
+configureLiteChat({ generate: generateWithRetry, systemInstruction: EXCLUSIVE_INSTRUCTION });
 
 const yemotApi = new YemotApi(process.env.YEMOT_API_USERNAME, process.env.YEMOT_API_PASSWORD);
 const router = YemotRouter({
