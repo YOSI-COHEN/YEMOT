@@ -136,6 +136,16 @@ function simplifyHtml(source, pageUrl, preserveForms = false) {
   return { title: title || pageUrl, body: body };
 }
 
+function aiAlternativesHtml() {
+  return '<hr><h3>אתרי AI נוספים</h3>' +
+    '<ul>' +
+    '<li><a href="https://talkai.info/he/">TalkAI – צ׳אט AI בעברית</a></li>' +
+    '<li><a href="https://obscurify.ai/">Obscurify – צ׳אט AI</a></li>' +
+    '<li><a href="https://chatgpt.com/">ChatGPT – האתר הרשמי</a></li>' +
+    '</ul>' +
+    '<p><small>האתרים נפתחים ישירות, מחוץ למצב הקריאה הקל.</small></p>';
+}
+
 const chatSessions = new Map();
 
 export function configureLiteChat({ systemInstruction }) {
@@ -175,7 +185,7 @@ export function configureLiteChat({ systemInstruction }) {
       '<input type="hidden" name="session" value="' + id + '">' +
       '<input name="question" type="text" maxlength="1200" required placeholder="כתוב כאן את השאלה..." dir="auto">' +
       '<button type="submit">שלח</button></form>' +
-      '<p><a href="/lite">חזרה לגלישה</a></p>';
+      '<p><a href="/lite">חזרה לגלישה</a></p>' + aiAlternativesHtml();
     res.type('html').send(pageShell(content, 'צ\'אט AI', ''));
   });
 
@@ -208,7 +218,7 @@ export function configureLiteChat({ systemInstruction }) {
         '<input type="hidden" name="session" value="' + escapeHtml(id) + '">' +
         '<input name="question" type="text" maxlength="1200" required placeholder="כתוב שאלה נוספת..." dir="auto">' +
         '<button type="submit">שלח</button></form>' +
-        '<p><a href="/lite/chat">שיחה חדשה</a> | <a href="/lite">חזרה לגלישה</a></p>';
+        '<p><a href="/lite/chat">שיחה חדשה</a> | <a href="/lite">חזרה לגלישה</a></p>' + aiAlternativesHtml();
       res.type('html').send(pageShell(content, 'צ\'אט AI', ''));
     } catch (error) {
       console.error('Lite AI chat error:', error?.message || error);
@@ -218,7 +228,7 @@ export function configureLiteChat({ systemInstruction }) {
         '<form method="post" action="/lite/chat/send">' +
         '<input type="hidden" name="session" value="' + escapeHtml(id) + '">' +
         '<input name="question" type="text" maxlength="1200" required placeholder="נסה שוב..." dir="auto">' +
-        '<button type="submit">שלח</button></form>';
+        '<button type="submit">שלח</button></form>' + aiAlternativesHtml();
       res.status(502).type('html').send(pageShell(content, 'שגיאת צ\'אט', ''));
     }
   });
