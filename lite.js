@@ -139,16 +139,16 @@ function pageShell(content, title, currentUrl) {
 function decodeHtml(value) {
   return String(value || '').replace(/&amp;/g, '&').replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>')
-    .replace(/&#(\\d+);/g, (_, n) => String.fromCharCode(Number(n)));
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)));
 }
 function plainText(value) {
-  return decodeHtml(String(value || '').replace(/<[^>]*>/g, '').replace(/\\s+/g, ' ').trim());
+  return decodeHtml(String(value || '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim());
 }
 async function searchWeb(query) {
   const searchUrl = 'https://html.duckduckgo.com/html/?q=' + encodeURIComponent(query);
   const page = await fetchPage(searchUrl);
   const results = [];
-  const re = /<a\\b([^>]*class=["'][^"']*result__a[^"']*["'][^>]*)>([\\s\\S]*?)<\\/a>/gi;
+  const re = /<a\b([^>]*class=["'][^"']*result__a[^"']*["'][^>]*)>([\s\S]*?)<\/a>/gi;
   let match;
   while ((match = re.exec(page.text)) && results.length < 10) {
     const hrefMatch = match[1].match(/href=["']([^"']+)["']/i);
@@ -162,7 +162,7 @@ async function searchWeb(query) {
       const title = plainText(match[2]);
       if (!title) continue;
       const after = page.text.slice(re.lastIndex, re.lastIndex + 1800);
-      const snippetMatch = after.match(/class=["'][^"']*result__snippet[^"']*["'][^>]*>([\\s\\S]*?)<\\/[^>]+>/i);
+      const snippetMatch = after.match(/class=["'][^"']*result__snippet[^"']*["'][^>]*>([\s\S]*?)<\/[^>]+>/i);
       results.push({ title, url: safe.href, snippet: snippetMatch ? plainText(snippetMatch[1]) : '' });
     } catch { /* Ignore non-public or malformed search results. */ }
   }
@@ -183,8 +183,8 @@ liteRouter.get('/', async (req, res) => {
     return res.type('html').send(pageShell(home, 'גלישה קלה', ''));
   }
   if (!requested && query) {
-    if (/^(https?:\\/\\/)/i.test(query) || (/^[a-z0-9.-]+\\.[a-z]{2,}(\\/.*)?$/i.test(query) && !/\\s/.test(query))) {
-      return res.redirect(302, '/lite?url=' + encodeURIComponent(/^https?:\\/\\//i.test(query) ? query : 'https://' + query));
+    if (/^(https?:\/\/)/i.test(query) || (/^[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(query) && !/\s/.test(query))) {
+      return res.redirect(302, '/lite?url=' + encodeURIComponent(/^https?:\/\//i.test(query) ? query : 'https://' + query));
     }
     try {
       const results = await searchWeb(query);
