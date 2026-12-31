@@ -241,6 +241,11 @@ async function extractResults(html, baseUrl, mode) {
       if ((target.hostname === 'www.google.com' || target.hostname === 'google.com') && target.pathname === '/url') {
         target = new URL(target.searchParams.get('q') || target.searchParams.get('url') || '');
       }
+      // DuckDuckGo Lite wraps destination links in /l/?uddg=...
+      if (target.hostname.endsWith('duckduckgo.com') && target.pathname === '/l/') {
+        const destination = target.searchParams.get('uddg');
+        if (destination) target = new URL(destination);
+      }
       if (target.hostname.endsWith('duckduckgo.com') || target.hostname.endsWith('bing.com') || target.hostname.endsWith('google.com')) return;
       if (!['http:', 'https:'].includes(target.protocol)) return;
       const safe = await validatePublicUrl(target.href);
