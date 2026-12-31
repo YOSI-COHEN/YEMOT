@@ -260,7 +260,12 @@ export function configureLiteChat({ systemInstruction }) {
     '<meta name="viewport" content="width=device-width,initial-scale=1"><title>אתרים נפוצים - נטפרי</title></head><body>' +
     '<h3>אתרים נפוצים - כל הקישורים</h3><p><a href="https://netfree.link/common-sites">המקור באתר נטפרי</a></p>' +
     netfreeGroups.map(([group, links]) => '<h4>' + group + '</h4>' +
-      links.map(([label, href]) => '<p><a href="' + href + '">' + label + '</a></p>').join('')).join('') +
+      links.map(([label, href]) => {
+        const serverHref = '/lite?url=' + encodeURIComponent(href);
+        return '<p><b>' + label + '</b><br>' +
+          '<a href="' + serverHref + '">פתיחה דרך השרת</a> | ' +
+          '<a href="' + href + '">פתיחה באתר עצמו</a></p>';
+      }).join('')).join('') +
     '<p><a href="/lite/">חזרה לדף הבית</a></p></body></html>';
 
   liteRouter.get('/netfree-sites', (req, res) => {
