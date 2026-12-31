@@ -221,7 +221,7 @@ function pageShell(content, title, currentUrl) {
   return '<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width,initial-scale=1"><title>' + escapeHtml(title || 'גלישה קלה') + '</title>' +
     '<style>body{font-family:Arial,sans-serif;font-size:18px;line-height:1.55;margin:12px auto;padding:0 10px;max-width:760px;background:#f4f6f8;color:#172033}a{color:#124f91}input{box-sizing:border-box;font-size:18px;width:100%;padding:11px;margin:7px 0;border:1px solid #aebdce;border-radius:7px}button{font-size:18px;padding:10px 18px;border:0;border-radius:7px;background:#174f83;color:#fff}hr{border:0;border-top:1px solid #dce2e8;margin:14px 0}h2{font-size:23px;color:#163d62}h3{font-size:20px}img,video,iframe{display:none}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#fff;padding:9px;border-radius:7px;border:1px solid #e1e6eb}form{background:#fff;padding:10px;border-radius:8px}p{overflow-wrap:anywhere}</style></head><body>' +
-    '<div><a href="/lite">דף הבית</a> | <a href="/lite/chat">צ\'אט AI</a> | <a href="/lite?url=https%3A%2F%2Fmitmachim.top">מתמחים טופ</a> | <a href="/lite?url=https%3A%2F%2Ftora-forum.co.il%2F">פורום לתורה</a> | <a href="' + escapeHtml(refresh) + '">רענן</a></div><hr>' +
+    '<div><a href="/lite">דף הבית</a> | <a href="/lite/chat">צ\'אט AI</a> | <a href="/lite?url=https%3A%2F%2Fmitmachim.top">מתמחים טופ</a> | <a href="https://tora-forum.co.il/">פורום לתורה</a> | <a href="' + escapeHtml(refresh) + '">רענן</a></div><hr>' +
     '<div><a href="/lite">דף הבית</a> | <a href="/lite/chat">צ\'אט AI</a> | <a href="/lite?url=https%3A%2F%2Fmitmachim.top">מתמחים טופ</a> | <a href="' + escapeHtml(refresh) + '">רענן</a></div><hr>' +
     content + '<hr><div><a href="/lite">כתובת אחרת</a></div></body></html>';
 }
@@ -235,32 +235,36 @@ function plainText(value) {
   return decodeHtml(String(value || '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim());
 }
 async function searchWeb(query) {
-  const searchUrl = 'https://html.duckduckgo.com/html/?q=' + encodeURIComponent(query);
+  const searchUrl = 'https://www.google.com/search?gbv=1&num=10&q=' + encodeURIComponent(query);
   const page = await fetchPage(searchUrl);
   const results = [];
-  const re = /<a\b([^>]*class=["'][^"']*result__a[^"']*["'][^>]*)>([\s\S]*?)<\/a>/gi;
+  const anchorRe = /<a\b([^>]*href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*)>([\s\S]*?)<\/a>/gi;
   let match;
-  while ((match = re.exec(page.text)) && results.length < 10) {
-    const hrefMatch = match[1].match(/href=["']([^"']+)["']/i);
-    if (!hrefMatch) continue;
-    let target;
+  while ((match = anchorRe.exec(page.text)) && results.length < 10) {
+    const inner = match[5] || '';
+    if (!/<h3\b/i.test(inner)) continue;
+    let href = decodeHtml(match[2] || match[3] || match[4] || '');
     try {
-      const link = new URL(decodeHtml(hrefMatch[1]), searchUrl);
-      target = link.searchParams.get('uddg') || link.href;
-      target = decodeURIComponent(target);
-      const safe = await validatePublicUrl(target);
-      const title = plainText(match[2]);
+      let target = new URL(href, searchUrl);
+      if (target.hostname === 'www.google.com' && target.pathname === '/url') {
+        target = new URL(target.searchParams.get('q') || target.searchParams.get('url') || '');
+      }
+      if (!['http:', 'https:'].includes(target.protocol)) continue;
+      if (/(^|\.)google\.com$/.test(target.hostname) || target.hostname === 'accounts.google.com') continue;
+      const safe = await validatePublicUrl(target.href);
+      const title = plainText(inner);
       if (!title) continue;
-      const after = page.text.slice(re.lastIndex, re.lastIndex + 1800);
-      const snippetMatch = after.match(/class=["'][^"']*result__snippet[^"']*["'][^>]*>([\s\S]*?)<\/[^>]+>/i);
-      results.push({ title, url: safe.href, snippet: snippetMatch ? plainText(snippetMatch[1]) : '' });
-    } catch { /* Ignore non-public or malformed search results. */ }
+      const after = page.text.slice(anchorRe.lastIndex, anchorRe.lastIndex + 1400);
+      const snippetMatch = after.match(/<div[^>]*>([\s\S]{0,900}?)<\/div>/i);
+      const snippet = snippetMatch ? plainText(snippetMatch[1]).slice(0, 300) : '';
+      if (!results.some(item => item.url === safe.href)) results.push({ title, url: safe.href, snippet });
+    } catch { /* Ignore Google navigation links and malformed results. */ }
   }
   return results;
 }
 function searchForm(value = '') {
   return '<form method="get" action="/lite"><input name="q" type="text" value="' +
-    escapeHtml(value) + '" placeholder="חפש בגוגל... או הקלד כתובת אתר" dir="auto">' +
+    escapeHtml(value) + '" placeholder="חפש בגוגל או הקלד כתובת אתר" dir="auto">' +
     '<button type="submit">חפש</button></form>';
 }
 
