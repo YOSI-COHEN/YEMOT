@@ -1,4 +1,5 @@
 import express from 'express';
+import { randomUUID } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 
@@ -127,12 +128,75 @@ function simplifyHtml(source, pageUrl) {
   return { title: title || pageUrl, body: body };
 }
 
+const chatSessions = new Map();
+
+export function configureLiteChat({ generate, systemInstruction }) {
+  liteRouter.get('/chat', (req, res) => {
+    const id = randomUUID();
+    chatSessions.set(id, { history: [], messages: [], updatedAt: Date.now() });
+    const content = '<h2>צ\'אט AI</h2><p>כתוב שאלה וקבל תשובה.</p>' +
+      '<form method="post" action="/lite/chat/send">' +
+      '<input type="hidden" name="session" value="' + id + '">' +
+      '<input name="question" type="text" maxlength="1200" required placeholder="כתוב כאן את השאלה..." dir="auto">' +
+      '<button type="submit">שלח</button></form>' +
+      '<p><a href="/lite">חזרה לגלישה</a></p>';
+    res.type('html').send(pageShell(content, 'צ\'אט AI', ''));
+  });
+
+  liteRouter.post('/chat/send', async (req, res) => {
+    const id = String(req.body.session || '');
+    const question = String(req.body.question || '').trim().slice(0, 1200);
+    let session = chatSessions.get(id);
+    if (!session) {
+      session = { history: [], messages: [], updatedAt: Date.now() };
+      chatSessions.set(id, session);
+    }
+    if (!question) return res.redirect(303, '/lite/chat');
+    for (const [key, value] of chatSessions) {
+      if (Date.now() - value.updatedAt > 6 * 60 * 60 * 1000) chatSessions.delete(key);
+    }
+    const prompt = session.history.length === 0
+      ? String(systemInstruction || '') + '\n\nענה בעברית, בצורה ברורה ומכובדת.\n\nשאלת המשתמש: ' + question
+      : question;
+    const userTurn = { role: 'user', parts: [{ text: prompt }] };
+    try {
+      const result = await generate([...session.history, userTurn]);
+      const answer = String(result.response.text() || '').trim() || 'לא התקבלה תשובה.';
+      session.history.push(userTurn, { role: 'model', parts: [{ text: answer }] });
+      if (session.history.length > 24) session.history = session.history.slice(-24);
+      session.messages.push({ question, answer });
+      if (session.messages.length > 12) session.messages.shift();
+      session.updatedAt = Date.now();
+      const transcript = session.messages.map(item =>
+        '<p><b>אתה:</b> ' + escapeHtml(item.question) + '</p>' +
+        '<pre>' + escapeHtml(item.answer) + '</pre><hr>'
+      ).join('');
+      const content = '<h2>צ\'אט AI</h2>' + transcript +
+        '<form method="post" action="/lite/chat/send">' +
+        '<input type="hidden" name="session" value="' + escapeHtml(id) + '">' +
+        '<input name="question" type="text" maxlength="1200" required placeholder="כתוב שאלה נוספת..." dir="auto">' +
+        '<button type="submit">שלח</button></form>' +
+        '<p><a href="/lite/chat">שיחה חדשה</a> | <a href="/lite">חזרה לגלישה</a></p>';
+      res.type('html').send(pageShell(content, 'צ\'אט AI', ''));
+    } catch (error) {
+      console.error('Lite AI chat error:', error?.message || error);
+      const content = '<h2>הצ\'אט לא הצליח לקבל תשובה</h2><p>' +
+        escapeHtml(error?.message || 'אירעה שגיאה') + '</p>' +
+        '<form method="post" action="/lite/chat/send">' +
+        '<input type="hidden" name="session" value="' + escapeHtml(id) + '">' +
+        '<input name="question" type="text" maxlength="1200" required placeholder="נסה שוב..." dir="auto">' +
+        '<button type="submit">שלח</button></form>';
+      res.status(502).type('html').send(pageShell(content, 'שגיאת צ\'אט', ''));
+    }
+  });
+}
+
 function pageShell(content, title, currentUrl) {
   const refresh = currentUrl ? '/lite?url=' + encodeURIComponent(currentUrl) : '/lite';
   return '<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width,initial-scale=1"><title>' + escapeHtml(title || 'גלישה קלה') + '</title>' +
     '<style>body{font-family:Arial,sans-serif;font-size:18px;line-height:1.55;margin:10px;background:#fff;color:#111}a{color:#0645ad}input{font-size:17px;width:96%;padding:7px;margin:5px 0}button{font-size:17px;padding:7px 14px}hr{margin:14px 0}img,video,iframe{display:none}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style></head><body>' +
-    '<div><a href="/lite">דף הבית</a> | <a href="' + escapeHtml(refresh) + '">רענן</a></div><hr>' +
+    '<div><a href="/lite">דף הבית</a> | <a href="/lite/chat">צ\'אט AI</a> | <a href="/lite?url=https%3A%2F%2Fmitmachim.top">מתמחים טופ</a> | <a href="' + escapeHtml(refresh) + '">רענן</a></div><hr>' +
     content + '<hr><div><a href="/lite">כתובת אחרת</a></div></body></html>';
 }
 
@@ -178,7 +242,7 @@ liteRouter.get('/', async (req, res) => {
   const requested = String(req.query.url || '').trim();
   const query = String(req.query.q || '').trim();
   if (!requested && !query) {
-    const home = '<h2>גלישה קלה</h2><p>חפש מילה או שם אתר:</p>' + searchForm() +
+    const home = '<h2>גלישה קלה</h2><p><a href="/lite/chat">פתיחת צ\'אט AI</a></p><p><a href="/lite?url=https%3A%2F%2Fmitmachim.top">פתיחת אתר מתמחים טופ</a></p><p>חפש מילה או שם אתר:</p>' + searchForm() +
       '<p>אפשר גם להקליד כתובת אתר מלאה. הדפים מוצגים בגרסה פשוטה וחסכונית.</p>';
     return res.type('html').send(pageShell(home, 'גלישה קלה', ''));
   }
