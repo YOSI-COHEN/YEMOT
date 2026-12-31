@@ -235,11 +235,11 @@ function plainText(value) {
 }
 async function parseSearchResults(page, searchUrl, headingTag) {
   const results = [];
-  const anchorRe = /<a\\b([^>]*href\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))[^>]*)>([\\s\\S]*?)<\\/a>/gi;
+  const anchorRe = /<a\b([^>]*href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*)>([\s\S]*?)<\/a>/gi;
   let match;
   while ((match = anchorRe.exec(page.text)) && results.length < 10) {
     const inner = match[5] || '';
-    if (!new RegExp('<' + headingTag + '\\\\b', 'i').test(inner)) continue;
+    if (!new RegExp('<' + headingTag + '\\b', 'i').test(inner)) continue;
     let href = decodeHtml(match[2] || match[3] || match[4] || '');
     try {
       let target = new URL(href, searchUrl);
@@ -247,7 +247,7 @@ async function parseSearchResults(page, searchUrl, headingTag) {
         target = new URL(target.searchParams.get('q') || target.searchParams.get('url') || '');
       }
       if (!['http:', 'https:'].includes(target.protocol)) continue;
-      if (/(^|\\.)google\\.com$/.test(target.hostname) || /(^|\\.)bing\\.com$/.test(target.hostname)) continue;
+      if (/(^|\.)google\.com$/.test(target.hostname) || /(^|\.)bing\.com$/.test(target.hostname)) continue;
       const safe = await validatePublicUrl(target.href);
       const title = plainText(inner);
       if (!title || results.some(item => item.url === safe.href)) continue;
