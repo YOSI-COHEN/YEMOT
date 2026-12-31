@@ -362,10 +362,23 @@ liteRouter.get('/google', async (req, res) => {
   }
 });
 
-liteRouter.get('/google-search', (req, res) => {
+liteRouter.get('/google-search', async (req, res) => {
   const query = String(req.query.q || '').trim().slice(0, 180);
   if (!query) return res.redirect(302, '/lite/google');
-  return res.redirect(302, 'https://www.google.com/search?gbv=1&q=' + encodeURIComponent(query));
+  try {
+    const googleUrl = 'https://www.google.com/search?gbv=1&igu=1&q=' + encodeURIComponent(query);
+    const page = await fetchPage(googleUrl);
+    const simple = simplifyHtml(page.text, page.url, true);
+    const content = '<p><a href="/lite/google">חזרה לחיפוש</a> | <a href="/lite">דף הבית</a></p>' +
+      '<h2>תוצאות Google</h2>' + simple.body;
+    return res.type('html').send(pageShell(content, 'Google: ' + query, ''));
+  } catch (error) {
+    const content = '<h2>Google לא החזיר תוצאות</h2><p>' +
+      escapeHtml(error.message || 'הגישה נדחתה') +
+      '</p><p>ייתכן ש-Google חוסם בקשות מהשרת. שורת החיפוש המקורית נשארת זמינה.</p>' +
+      '<p><a href="/lite/google">חזרה לחיפוש</a></p>';
+    return res.status(502).type('html').send(pageShell(content, 'שגיאת Google', ''));
+  }
 });
 
 liteRouter.get('/wiki', async (req, res) => {
