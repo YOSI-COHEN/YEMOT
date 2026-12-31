@@ -260,6 +260,43 @@ export function configureLiteChat({ systemInstruction }) {
     ['HEBREW SEARCH - LIY', 'https://sg.liy.ovh/']
   ];
 
+  function searchLinksForQuery(query) {
+    const q = encodeURIComponent(query);
+    return [
+      ['Google', 'https://www.google.com/search?q=' + q],
+      ['Bing', 'https://www.bing.com/search?q=' + q],
+      ['Yahoo Search', 'https://search.yahoo.com/search?p=' + q],
+      ['DuckDuckGo', 'https://duckduckgo.com/?q=' + q],
+      ['Brave Search', 'https://search.brave.com/search?q=' + q],
+      ['Yandex', 'https://yandex.com/search/?text=' + q],
+      ['Baidu', 'https://www.baidu.com/s?wd=' + q],
+      ['Naver', 'https://search.naver.com/search.naver?query=' + q],
+      ['Seznam', 'https://search.seznam.cz/?q=' + q],
+      ['Sogou', 'https://www.sogou.com/web?query=' + q],
+      ['360 Search', 'https://www.so.com/s?q=' + q],
+      ['Qwant', 'https://www.qwant.com/?q=' + q],
+      ['Ecosia', 'https://www.ecosia.org/search?q=' + q],
+      ['Startpage', 'https://www.startpage.com/sp/search?query=' + q],
+      ['Mojeek', 'https://www.mojeek.com/search?q=' + q],
+      ['Swisscows', 'https://swisscows.com/en/web?query=' + q],
+      ['MetaGer', 'https://metager.org/meta/meta.ger3?eingabe=' + q],
+      ['Yep', 'https://yep.com/web?q=' + q],
+      ['Marginalia', 'https://search.marginalia.nu/search?query=' + q],
+      ['Search.ch', 'https://www.search.ch/?q=' + q],
+      ['Lycos', 'https://search.lycos.com/web/?q=' + q],
+      ['AOL Search', 'https://search.aol.com/aol/search?q=' + q],
+      ['Dogpile', 'https://www.dogpile.com/serp?q=' + q],
+      ['Gibiru', 'https://gibiru.com/results.html?q=' + q],
+      ['Kagi (paid)', 'https://kagi.com/search?q=' + q],
+      ['Google Scholar', 'https://scholar.google.com/scholar?q=' + q],
+      ['PubMed', 'https://pubmed.ncbi.nlm.nih.gov/?term=' + q],
+      ['Wolfram Alpha', 'https://www.wolframalpha.com/input?i=' + q],
+      ['Internet Archive', 'https://archive.org/search?query=' + q],
+      ['Wikipedia Search', 'https://he.wikipedia.org/w/index.php?search=' + q],
+      ['LIY Hebrew Search', 'https://sg.liy.ovh/?q=' + q]
+    ];
+  }
+
   // Links copied from NetFree's public "common sites" directory.
   const netfreeGroups = [
     ['אשראי', [['לאומי כארד','https://www.max.co.il'],['ויזה כאל','https://www.cal-online.co.il'],['ישראכרט','https://digital.isracard.co.il'],['אמריקן אקספרס - ישראל','https://he.americanexpress.co.il'],['אמריקן אקספרס','https://www.americanexpress.com']]],
@@ -651,7 +688,9 @@ liteRouter.get('/', async (req, res) => {
         '<p><small>נמצא באמצעות: ' + escapeHtml(item.source || 'מנוע חיפוש') + '</small></p>' +
         dualLinkHtml(item.title, item.url) + '<hr>'
       ).join('') : '<p>לא נמצאו תוצאות. נסה מילים אחרות.</p>';
-      const content = '<h2>תוצאות חיפוש</h2>' + searchForm(query) + items;
+      const moreSearches = '<hr><h3>חפש גם במנועי חיפוש נוספים</h3>' +
+        searchLinksForQuery(query).map(([label, href]) => dualLinkHtml(label, href)).join('');
+      const content = '<h2>תוצאות חיפוש</h2>' + searchForm(query) + items + moreSearches;
       return res.type('html').send(pageShell(content, 'חיפוש: ' + query, ''));
     } catch (error) {
       const content = '<h2>החיפוש באינטרנט לא הצליח</h2><p>' +
