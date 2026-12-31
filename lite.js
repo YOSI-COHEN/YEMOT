@@ -339,6 +339,39 @@ function searchForm(value = '') {
 }
 
 
+liteRouter.get('/google', async (req, res) => {
+  const query = String(req.query.q || '').trim().slice(0, 180);
+  if (!query) {
+    const content = '<h2>חיפוש בגוגל</h2>' +
+      '<form method="get" action="/lite/google"><input name="q" placeholder="מה לחפש בגוגל?" dir="auto" required>' +
+      '<button type="submit">חפש בגוגל</button></form>' +
+      '<p><a href="/lite">חזרה לרשימת האתרים</a></p>';
+    return res.type('html').send(pageShell(content, 'חיפוש בגוגל', ''));
+  }
+  try {
+    const googleUrl = 'https://www.google.com/search?gbv=1&num=10&q=' + encodeURIComponent(query);
+    const page = await fetchPage(googleUrl);
+    let results = await extractResults(page.text, googleUrl, 'google');
+    if (!results.length) results = await searchWeb(query);
+    const items = results.map(item =>
+      '<h3><a href="/lite?url=' + encodeURIComponent(item.url) + '">' + escapeHtml(item.title) + '</a></h3>' +
+      '<p>' + escapeHtml(item.url) + '</p><hr>'
+    ).join('');
+    const content = '<h2>תוצאות חיפוש בגוגל</h2>' +
+      '<form method="get" action="/lite/google"><input name="q" value="' + escapeHtml(query) +
+      '" placeholder="מה לחפש?" dir="auto"><button type="submit">חפש</button></form>' +
+      (items || '<p>לא נמצאו תוצאות.</p>') +
+      '<p><a href="/lite">חזרה לרשימת האתרים</a></p>';
+    return res.type('html').send(pageShell(content, 'גוגל: ' + query, ''));
+  } catch (error) {
+    const content = '<h2>החיפוש לא הצליח</h2><p>' + escapeHtml(error.message || 'שגיאה') + '</p>' +
+      '<form method="get" action="/lite/google"><input name="q" value="' + escapeHtml(query) +
+      '" placeholder="נסה שוב" dir="auto"><button type="submit">חפש</button></form>' +
+      '<p><a href="/lite">חזרה לרשימת האתרים</a></p>';
+    return res.status(502).type('html').send(pageShell(content, 'שגיאת חיפוש', ''));
+  }
+});
+
 liteRouter.get('/wiki', async (req, res) => {
   const title = String(req.query.title || '').trim();
   const query = String(req.query.q || '').trim();
@@ -386,13 +419,20 @@ liteRouter.get('/', async (req, res) => {
   const query = String(req.query.q || '').trim();
   if (!requested && !query) {
     const shortcuts = [
+      ['Google – חיפוש בגוגל', '/lite/google'],
+      ['Gmail – דואר אלקטרוני', '/lite?url=' + encodeURIComponent('https://mail.google.com/')],
+      ['Google Maps – מפות', '/lite?url=' + encodeURIComponent('https://maps.google.com/')],
+      ['Google Translate – תרגום', '/lite?url=' + encodeURIComponent('https://translate.google.com/')],
+      ['YouTube – יוטיוב', '/lite?url=' + encodeURIComponent('https://m.youtube.com/')],
       ['ויקיפדיה בעברית', '/lite/wiki?title=עמוד ראשי'],
-      ['ספריא – ספרי יהדות', '/lite?url=' + encodeURIComponent('https://www.sefaria.org.il/')],
-      ['היברובוקס – ספרים סרוקים', '/lite?url=' + encodeURIComponent('https://www.hebrewbooks.org/')],
-      ['Google – גוגל', '/lite?url=' + encodeURIComponent('https://www.google.com/')],
       ['ynet – חדשות', '/lite?url=' + encodeURIComponent('https://www.ynet.co.il/')],
       ['וואלה – חדשות', '/lite?url=' + encodeURIComponent('https://www.walla.co.il/')],
-      ['Gmail – דואר', '/lite?url=' + encodeURIComponent('https://mail.google.com/')],
+      ['מאקו – חדשות', '/lite?url=' + encodeURIComponent('https://www.mako.co.il/')],
+      ['פייסבוק', '/lite?url=' + encodeURIComponent('https://www.facebook.com/')],
+      ['אינסטגרם', '/lite?url=' + encodeURIComponent('https://www.instagram.com/')],
+      ['וואטסאפ – WhatsApp Web', '/lite?url=' + encodeURIComponent('https://web.whatsapp.com/')],
+      ['ספריא – ספרי יהדות', '/lite?url=' + encodeURIComponent('https://www.sefaria.org.il/')],
+      ['היברובוקס – ספרים סרוקים', '/lite?url=' + encodeURIComponent('https://www.hebrewbooks.org/')],
       ['אתר gov.il', '/lite?url=' + encodeURIComponent('https://www.gov.il/')],
       ['ארכיון האינטרנט', '/lite?url=' + encodeURIComponent('https://archive.org/')]
     ];
@@ -401,7 +441,7 @@ liteRouter.get('/', async (req, res) => {
     ).join('');
     const home = '<h2>גלישה קלה</h2>' +
       '<h3>פתיחת אתר או חיפוש</h3>' + searchForm() +
-      '<p><small>אפשר לכתוב שם אתר בעברית: ווינט, ויקיפדיה, ספריא, היברובוקס, גוב או יוטיוב. אפשר גם לכתוב כתובת.</small></p>' +
+      '<p><small>אפשר גם לבחור אתר מהרשימה למטה. חיפוש גוגל נפתח דרך טופס החיפוש הקל שלנו.</small></p>' +
       '<hr><h3>חיפוש בוויקיפדיה</h3>' +
       '<form method="get" action="/lite/wiki"><input name="q" placeholder="חפש בוויקיפדיה העברית" dir="auto"><button type="submit">חפש בוויקיפדיה</button></form>' +
       '<hr><h3>כניסה מהירה לאתרים</h3><ul>' + shortcutHtml + '</ul>' +
