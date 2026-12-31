@@ -205,7 +205,7 @@ export function configureLiteChat({ systemInstruction }) {
     } catch (error) {
       console.error('Lite AI chat error:', error?.message || error);
       const friendly = error?.publicMessage ? error.message : 'אירעה תקלה זמנית בחיבור לשירות הצ׳אט. נסה שוב בעוד רגע.';
-      const content = '<h2>הצ\\'אט לא הצליח לקבל תשובה</h2><p>' +
+      const content = '<h2>הצ\'אט לא הצליח לקבל תשובה</h2><p>' +
         escapeHtml(friendly) + '</p>' +
         '<form method="post" action="/lite/chat/send">' +
         '<input type="hidden" name="session" value="' + escapeHtml(id) + '">' +
@@ -221,7 +221,7 @@ function pageShell(content, title, currentUrl) {
   return '<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width,initial-scale=1"><title>' + escapeHtml(title || 'גלישה קלה') + '</title>' +
     '<style>body{font-family:Arial,sans-serif;font-size:18px;line-height:1.55;margin:12px auto;padding:0 10px;max-width:760px;background:#f4f6f8;color:#172033}a{color:#124f91}input{box-sizing:border-box;font-size:18px;width:100%;padding:11px;margin:7px 0;border:1px solid #aebdce;border-radius:7px}button{font-size:18px;padding:10px 18px;border:0;border-radius:7px;background:#174f83;color:#fff}hr{border:0;border-top:1px solid #dce2e8;margin:14px 0}h2{font-size:23px;color:#163d62}h3{font-size:20px}img,video,iframe{display:none}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#fff;padding:9px;border-radius:7px;border:1px solid #e1e6eb}form{background:#fff;padding:10px;border-radius:8px}p{overflow-wrap:anywhere}</style></head><body>' +
-    '<div><a href="/lite">דף הבית</a> | <a href="/lite/chat">צ\\'אט AI</a> | <a href="/lite?url=https%3A%2F%2Fmitmachim.top">מתמחים טופ</a> | <a href="/lite?url=https%3A%2F%2Ftora-forum.co.il%2F">פורום לתורה</a> | <a href="' + escapeHtml(refresh) + '">רענן</a></div><hr>' +
+    '<div><a href="/lite">דף הבית</a> | <a href="/lite/chat">צ\'אט AI</a> | <a href="/lite?url=https%3A%2F%2Fmitmachim.top">מתמחים טופ</a> | <a href="/lite?url=https%3A%2F%2Ftora-forum.co.il%2F">פורום לתורה</a> | <a href="' + escapeHtml(refresh) + '">רענן</a></div><hr>' +
     '<div><a href="/lite">דף הבית</a> | <a href="/lite/chat">צ\'אט AI</a> | <a href="/lite?url=https%3A%2F%2Fmitmachim.top">מתמחים טופ</a> | <a href="' + escapeHtml(refresh) + '">רענן</a></div><hr>' +
     content + '<hr><div><a href="/lite">כתובת אחרת</a></div></body></html>';
 }
@@ -269,7 +269,7 @@ liteRouter.get('/', async (req, res) => {
   const query = String(req.query.q || '').trim();
   if (!requested && !query) {
     const home = '<h2>גלישה קלה</h2><p>ברוך הבא לממשק הגלישה הקליל.</p>' +
-      '<p><a href="/lite/chat">פתיחת צ\\'אט AI</a></p>' +
+      '<p><a href="/lite/chat">פתיחת צ\'אט AI</a></p>' +
       '<p><a href="/lite?url=https%3A%2F%2Fmitmachim.top">מתמחים טופ</a></p>' +
       '<p><a href="/lite?url=https%3A%2F%2Ftora-forum.co.il%2F">פורום לתורה – כניסה לפורום</a></p>' +
       '<p>חפש מילה או שם אתר:</p>' + searchForm() +
