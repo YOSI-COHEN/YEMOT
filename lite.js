@@ -298,7 +298,7 @@ liteRouter.get('/', async (req, res) => {
   const requested = String(req.query.url || '').trim();
   const query = String(req.query.q || '').trim();
   if (!requested && !query) {
-    const home = '<h2>חיפוש באינטרנט</h2>' + searchForm();
+    const home = '<h2>חיפוש באינטרנט</h2>' + searchForm() + '<p><a href="/lite?url=' + encodeURIComponent('https://he.wikipedia.org/') + '">ויקיפדיה בעברית</a></p>';
     return res.type('html').send(pageShell(home, 'גלישה קלה', ''));
   }
   if (!requested && query) {
