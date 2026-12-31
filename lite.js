@@ -449,6 +449,9 @@ liteRouter.get('/', async (req, res) => {
     return res.type('html').send(pageShell(home, 'גלישה קלה', ''));
   }
   if (!requested && query) {
+    if (['גוגל', 'google'].includes(query.toLowerCase())) {
+      return res.redirect(302, 'https://www.google.com/');
+    }
     const siteNames = {
       'גוגל': 'https://www.google.com/',
       'google': 'https://www.google.com/',
