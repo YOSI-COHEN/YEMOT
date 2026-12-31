@@ -204,8 +204,9 @@ export function configureLiteChat({ systemInstruction }) {
       res.type('html').send(pageShell(content, 'צ\'אט AI', ''));
     } catch (error) {
       console.error('Lite AI chat error:', error?.message || error);
-      const content = '<h2>הצ\'אט לא הצליח לקבל תשובה</h2><p>' +
-        escapeHtml(error?.message || 'אירעה שגיאה') + '</p>' +
+      const friendly = error?.publicMessage ? error.message : 'אירעה תקלה זמנית בחיבור לשירות הצ׳אט. נסה שוב בעוד רגע.';
+      const content = '<h2>הצ\\'אט לא הצליח לקבל תשובה</h2><p>' +
+        escapeHtml(friendly) + '</p>' +
         '<form method="post" action="/lite/chat/send">' +
         '<input type="hidden" name="session" value="' + escapeHtml(id) + '">' +
         '<input name="question" type="text" maxlength="1200" required placeholder="נסה שוב..." dir="auto">' +
