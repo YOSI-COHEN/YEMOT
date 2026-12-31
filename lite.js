@@ -398,7 +398,7 @@ liteRouter.get('/', async (req, res) => {
     ).join('');
     const home = '<h2>גלישה קלה</h2>' +
       '<h3>פתיחת אתר או חיפוש</h3>' + searchForm() +
-      '<p><small>כתובת אתר אפשר לכתוב גם בלי https://, למשל ynet.co.il</small></p>' +
+      '<p><small>אפשר לכתוב שם אתר בעברית: ווינט, ויקיפדיה, ספריא, היברובוקס, גוב או יוטיוב. אפשר גם לכתוב כתובת.</small></p>' +
       '<hr><h3>חיפוש בוויקיפדיה</h3>' +
       '<form method="get" action="/lite/wiki"><input name="q" placeholder="חפש בוויקיפדיה העברית" dir="auto"><button type="submit">חפש בוויקיפדיה</button></form>' +
       '<hr><h3>כניסה מהירה לאתרים</h3><ul>' + shortcutHtml + '</ul>' +
@@ -406,6 +406,23 @@ liteRouter.get('/', async (req, res) => {
     return res.type('html').send(pageShell(home, 'גלישה קלה', ''));
   }
   if (!requested && query) {
+    const siteNames = {
+      'ווינט': 'https://www.ynet.co.il/',
+      'ynet': 'https://www.ynet.co.il/',
+      'חדשות': 'https://www.ynet.co.il/',
+      'ויקיפדיה': 'https://he.wikipedia.org/',
+      'ויקי': 'https://he.wikipedia.org/',
+      'ספריא': 'https://www.sefaria.org.il/',
+      'ספאריה': 'https://www.sefaria.org.il/',
+      'היברובוקס': 'https://www.hebrewbooks.org/',
+      'עברית בוקס': 'https://www.hebrewbooks.org/',
+      'גוב': 'https://www.gov.il/',
+      'ממשלתי': 'https://www.gov.il/',
+      'ארכיון': 'https://archive.org/',
+      'יוטיוב': 'https://m.youtube.com/'
+    };
+    const alias = siteNames[query.toLowerCase()];
+    if (alias) return res.redirect(302, '/lite?url=' + encodeURIComponent(alias));
     if (/^(https?:\/\/)/i.test(query) || (/^[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(query) && !/\s/.test(query))) {
       return res.redirect(302, '/lite?url=' + encodeURIComponent(/^https?:\/\//i.test(query) ? query : 'https://' + query));
     }
