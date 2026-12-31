@@ -385,7 +385,7 @@ async function extractResults(html, baseUrl, mode) {
       const safe = await validatePublicUrl(target.href);
       const title = plainText(rawTitle);
       if (!title || results.some(item => item.url === safe.href)) return;
-      results.push({ title, url: safe.href });
+      results.push({ title, url: safe.href, source: mode === 'ddg' ? 'DuckDuckGo' : mode === 'bing' ? 'Bing' : 'Google' });
     } catch { /* Ignore malformed and non-public results. */ }
   };
 
@@ -411,23 +411,36 @@ async function extractResults(html, baseUrl, mode) {
   return results;
 }
 async function searchWeb(query) {
+  // Run three lightweight HTML search endpoints together and merge their results.
   const providers = [
     { name: 'DuckDuckGo', url: 'https://lite.duckduckgo.com/lite/?q=' + encodeURIComponent(query), mode: 'ddg' },
-    { name: 'Bing', url: 'https://www.bing.com/search?count=10&q=' + encodeURIComponent(query), mode: 'bing' },
-    { name: 'Google', url: 'https://www.google.com/search?gbv=1&num=10&q=' + encodeURIComponent(query), mode: 'google' }
+    { name: 'Bing', url: 'https://www.bing.com/search?count=8&q=' + encodeURIComponent(query), mode: 'bing' },
+    { name: 'Google', url: 'https://www.google.com/search?gbv=1&num=8&q=' + encodeURIComponent(query), mode: 'google' }
   ];
+  const settled = await Promise.allSettled(providers.map(async provider => {
+    const page = await fetchPage(provider.url);
+    return extractResults(page.text, provider.url, provider.mode);
+  }));
+  const merged = [];
+  const seen = new Set();
   const failures = [];
-  for (const provider of providers) {
-    try {
-      const page = await fetchPage(provider.url);
-      const results = await extractResults(page.text, provider.url, provider.mode);
-      if (results.length) return results;
-      failures.push(provider.name + ': לא נמצאו תוצאות בפורמט הצפוי');
-    } catch (error) {
-      failures.push(provider.name + ': ' + (error.message || 'שגיאה'));
-      console.warn('Search provider failed:', provider.name, error?.message || error);
+  settled.forEach((item, index) => {
+    const provider = providers[index];
+    if (item.status !== 'fulfilled') {
+      failures.push(provider.name + ': ' + (item.reason?.message || 'שגיאה'));
+      console.warn('Search provider failed:', provider.name, item.reason?.message || item.reason);
+      return;
     }
-  }
+    for (const result of item.value) {
+      if (merged.length >= 12) break;
+      const key = result.url.replace(/\/$/, '').toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      merged.push(result);
+    }
+    if (!item.value.length) failures.push(provider.name + ': לא נמצאו תוצאות');
+  });
+  if (merged.length) return merged;
   throw new Error('לא הצלחתי לקבל תוצאות ממנועי החיפוש. ' + failures.join(' | '));
 }
 
@@ -608,7 +621,8 @@ liteRouter.get('/', async (req, res) => {
     try {
       const results = await searchWeb(query);
       const items = results.length ? results.map(item =>
-        dualLinkHtml(item.title, item.url) + '<p>' + escapeHtml(item.snippet) + '</p><hr>'
+        '<p><small>נמצא באמצעות: ' + escapeHtml(item.source || 'מנוע חיפוש') + '</small></p>' +
+        dualLinkHtml(item.title, item.url) + '<hr>'
       ).join('') : '<p>לא נמצאו תוצאות. נסה מילים אחרות.</p>';
       const content = '<h2>תוצאות חיפוש</h2>' + searchForm(query) + items;
       return res.type('html').send(pageShell(content, 'חיפוש: ' + query, ''));
