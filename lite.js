@@ -225,20 +225,39 @@ export function configureLiteChat({ systemInstruction }) {
   ];
 
   const searchEngineLinks = [
+    // Global general-purpose search engines
     ['GOOGLE', 'https://www.google.com/'],
     ['BING', 'https://www.bing.com/'],
+    ['YAHOO SEARCH', 'https://search.yahoo.com/'],
     ['DUCKDUCKGO', 'https://duckduckgo.com/'],
     ['BRAVE SEARCH', 'https://search.brave.com/'],
-    ['YAHOO SEARCH', 'https://search.yahoo.com/'],
-    ['ECOSIA', 'https://www.ecosia.org/'],
-    ['STARTPAGE', 'https://www.startpage.com/'],
-    ['QWANT', 'https://www.qwant.com/'],
-    ['MOJEEK', 'https://www.mojeek.com/'],
-    ['SWISSCOWS', 'https://swisscows.com/'],
     ['YANDEX', 'https://yandex.com/'],
     ['BAIDU', 'https://www.baidu.com/'],
-    ['ASK', 'https://www.ask.com/'],
-    ['WIKIPEDIA SEARCH', '/lite/wiki']
+    ['NAVER (KOREA)', 'https://search.naver.com/'],
+    ['SEZNAM (CZECHIA)', 'https://www.seznam.cz/'],
+    ['SOGOU (CHINA)', 'https://www.sogou.com/'],
+    ['360 SEARCH (CHINA)', 'https://www.so.com/'],
+    ['QWANT', 'https://www.qwant.com/'],
+    ['ECOSIA', 'https://www.ecosia.org/'],
+    ['STARTPAGE', 'https://www.startpage.com/'],
+    ['MOJEEK', 'https://www.mojeek.com/'],
+    ['SWISSCOWS', 'https://swisscows.com/'],
+    ['METAGER', 'https://metager.org/'],
+    ['YEP', 'https://yep.com/'],
+    ['MARGINALIA', 'https://search.marginalia.nu/'],
+    ['SEARCH.CH', 'https://www.search.ch/'],
+    ['LYCOS', 'https://www.lycos.com/'],
+    ['AOL SEARCH', 'https://search.aol.com/'],
+    ['DOGPILE', 'https://www.dogpile.com/'],
+    ['GIBIRU', 'https://gibiru.com/'],
+    ['KAGI (PAID)', 'https://kagi.com/'],
+    // Specialized search tools
+    ['GOOGLE SCHOLAR - ACADEMIC', 'https://scholar.google.com/'],
+    ['PUBMED - MEDICAL RESEARCH', 'https://pubmed.ncbi.nlm.nih.gov/'],
+    ['WOLFRAM ALPHA - COMPUTATIONAL ANSWERS', 'https://www.wolframalpha.com/'],
+    ['INTERNET ARCHIVE - WAYBACK MACHINE', 'https://web.archive.org/'],
+    ['WIKIPEDIA SEARCH', '/lite/wiki'],
+    ['HEBREW SEARCH - LIY', 'https://sg.liy.ovh/']
   ];
 
   // Links copied from NetFree's public "common sites" directory.
