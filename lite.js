@@ -406,6 +406,7 @@ liteRouter.get('/', async (req, res) => {
   const query = String(req.query.q || '').trim();
   if (!requested && !query) {
     const shortcuts = [
+      ['צ\'אט AI', '/lite/chat'],
       ['Google – חיפוש בגוגל', 'https://www.google.com/'],
       ['Gmail – דואר אלקטרוני', '/lite?url=' + encodeURIComponent('https://mail.google.com/')],
       ['Google Maps – מפות', '/lite?url=' + encodeURIComponent('https://maps.google.com/')],
