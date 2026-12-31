@@ -130,7 +130,35 @@ function simplifyHtml(source, pageUrl) {
 
 const chatSessions = new Map();
 
-export function configureLiteChat({ generate, systemInstruction }) {
+export function configureLiteChat({ systemInstruction }) {
+  async function generateLiteAnswer(history) {
+    const apiKey=(process.env.OPENROUTER_API_KEY||'').trim();
+    if(!apiKey) throw Object.assign(new Error('שירות הצ׳אט עדיין לא הוגדר. יש להוסיף בשרת את המשתנה OPENROUTER_API_KEY.'),{status:503,publicMessage:true});
+    const messages=[{role:'system',content:String(systemInstruction||'')+'\n\nענה בעברית, בצורה ברורה ומכובדת.'},
+      ...history.map(turn=>({role:turn.role==='model'?'assistant':'user',content:String(turn.parts?.map(part=>part.text||'').join('')||'')}))];
+    const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),25000);
+    let response;
+    try {
+      response=await fetch('https://openrouter.ai/api/v1/chat/completions',{method:'POST',signal:controller.signal,
+        headers:{'Authorization':'Bearer '+apiKey,'Content-Type':'application/json','HTTP-Referer':'https://yemot-web-lite.onrender.com','X-Title':'גלישה קלה'},
+        body:JSON.stringify({model:'openrouter/free',messages,temperature:0.5})});
+    } catch(error) {
+      if(error.name==='AbortError') throw Object.assign(new Error('הצ׳אט התעכב יותר מדי. נסה שוב.'),{status:408,publicMessage:true});
+      throw Object.assign(new Error('לא ניתן להתחבר כרגע לשירות הצ׳אט.'),{status:502,publicMessage:true});
+    } finally {clearTimeout(timer);}
+    if(!response.ok) {
+      const status=response.status;
+      let message='שירות הצ׳אט החזיר שגיאה. נסה שוב מאוחר יותר.';
+      if(status===401) message='מפתח OpenRouter אינו תקין. בדוק את OPENROUTER_API_KEY בהגדרות Render.';
+      else if(status===402) message='השירות החינמי אינו זמין כרגע או שמכסת החשבון הסתיימה.';
+      else if(status===429) message='נשלחו יותר מדי בקשות. המתן מעט ונסה שוב.';
+      throw Object.assign(new Error(message),{status,publicMessage:true});
+    }
+    const data=await response.json(), answer=data?.choices?.[0]?.message?.content;
+    if(typeof answer!=='string'||!answer.trim()) throw Object.assign(new Error('לא התקבלה תשובה מהמודל. נסה שוב.'),{status:502,publicMessage:true});
+    return answer.trim();
+  }
+
   liteRouter.get('/chat', (req, res) => {
     const id = randomUUID();
     chatSessions.set(id, { history: [], messages: [], updatedAt: Date.now() });
@@ -155,13 +183,9 @@ export function configureLiteChat({ generate, systemInstruction }) {
     for (const [key, value] of chatSessions) {
       if (Date.now() - value.updatedAt > 6 * 60 * 60 * 1000) chatSessions.delete(key);
     }
-    const prompt = session.history.length === 0
-      ? String(systemInstruction || '') + '\n\nענה בעברית, בצורה ברורה ומכובדת.\n\nשאלת המשתמש: ' + question
-      : question;
-    const userTurn = { role: 'user', parts: [{ text: prompt }] };
+    const userTurn = { role: 'user', parts: [{ text: question }] };
     try {
-      const result = await generate([...session.history, userTurn]);
-      const answer = String(result.response.text() || '').trim() || 'לא התקבלה תשובה.';
+      const answer = await generateLiteAnswer([...session.history, userTurn]);
       session.history.push(userTurn, { role: 'model', parts: [{ text: answer }] });
       if (session.history.length > 24) session.history = session.history.slice(-24);
       session.messages.push({ question, answer });
@@ -195,7 +219,8 @@ function pageShell(content, title, currentUrl) {
   const refresh = currentUrl ? '/lite?url=' + encodeURIComponent(currentUrl) : '/lite';
   return '<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width,initial-scale=1"><title>' + escapeHtml(title || 'גלישה קלה') + '</title>' +
-    '<style>body{font-family:Arial,sans-serif;font-size:18px;line-height:1.55;margin:10px;background:#fff;color:#111}a{color:#0645ad}input{font-size:17px;width:96%;padding:7px;margin:5px 0}button{font-size:17px;padding:7px 14px}hr{margin:14px 0}img,video,iframe{display:none}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style></head><body>' +
+    '<style>body{font-family:Arial,sans-serif;font-size:18px;line-height:1.55;margin:12px auto;padding:0 10px;max-width:760px;background:#f4f6f8;color:#172033}a{color:#124f91}input{box-sizing:border-box;font-size:18px;width:100%;padding:11px;margin:7px 0;border:1px solid #aebdce;border-radius:7px}button{font-size:18px;padding:10px 18px;border:0;border-radius:7px;background:#174f83;color:#fff}hr{border:0;border-top:1px solid #dce2e8;margin:14px 0}h2{font-size:23px;color:#163d62}h3{font-size:20px}img,video,iframe{display:none}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#fff;padding:9px;border-radius:7px;border:1px solid #e1e6eb}form{background:#fff;padding:10px;border-radius:8px}p{overflow-wrap:anywhere}</style></head><body>' +
+    '<div><a href="/lite">דף הבית</a> | <a href="/lite/chat">צ\\'אט AI</a> | <a href="/lite?url=https%3A%2F%2Fmitmachim.top">מתמחים טופ</a> | <a href="/lite?url=https%3A%2F%2Ftora-forum.co.il%2F">פורום לתורה</a> | <a href="' + escapeHtml(refresh) + '">רענן</a></div><hr>' +
     '<div><a href="/lite">דף הבית</a> | <a href="/lite/chat">צ\'אט AI</a> | <a href="/lite?url=https%3A%2F%2Fmitmachim.top">מתמחים טופ</a> | <a href="' + escapeHtml(refresh) + '">רענן</a></div><hr>' +
     content + '<hr><div><a href="/lite">כתובת אחרת</a></div></body></html>';
 }
@@ -242,7 +267,11 @@ liteRouter.get('/', async (req, res) => {
   const requested = String(req.query.url || '').trim();
   const query = String(req.query.q || '').trim();
   if (!requested && !query) {
-    const home = '<h2>גלישה קלה</h2><p><a href="/lite/chat">פתיחת צ\'אט AI</a></p><p><a href="/lite?url=https%3A%2F%2Fmitmachim.top">פתיחת אתר מתמחים טופ</a></p><p>חפש מילה או שם אתר:</p>' + searchForm() +
+    const home = '<h2>גלישה קלה</h2><p>ברוך הבא לממשק הגלישה הקליל.</p>' +
+      '<p><a href="/lite/chat">פתיחת צ\\'אט AI</a></p>' +
+      '<p><a href="/lite?url=https%3A%2F%2Fmitmachim.top">מתמחים טופ</a></p>' +
+      '<p><a href="/lite?url=https%3A%2F%2Ftora-forum.co.il%2F">פורום לתורה – כניסה לפורום</a></p>' +
+      '<p>חפש מילה או שם אתר:</p>' + searchForm() +
       '<p>אפשר גם להקליד כתובת אתר מלאה. הדפים מוצגים בגרסה פשוטה וחסכונית.</p>';
     return res.type('html').send(pageShell(home, 'גלישה קלה', ''));
   }
