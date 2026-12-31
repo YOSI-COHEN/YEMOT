@@ -389,7 +389,10 @@ liteRouter.get('/', async (req, res) => {
       ['ויקיפדיה בעברית', '/lite/wiki?title=עמוד ראשי'],
       ['ספריא – ספרי יהדות', '/lite?url=' + encodeURIComponent('https://www.sefaria.org.il/')],
       ['היברובוקס – ספרים סרוקים', '/lite?url=' + encodeURIComponent('https://www.hebrewbooks.org/')],
+      ['Google – גוגל', '/lite?url=' + encodeURIComponent('https://www.google.com/')],
       ['ynet – חדשות', '/lite?url=' + encodeURIComponent('https://www.ynet.co.il/')],
+      ['וואלה – חדשות', '/lite?url=' + encodeURIComponent('https://www.walla.co.il/')],
+      ['Gmail – דואר', '/lite?url=' + encodeURIComponent('https://mail.google.com/')],
       ['אתר gov.il', '/lite?url=' + encodeURIComponent('https://www.gov.il/')],
       ['ארכיון האינטרנט', '/lite?url=' + encodeURIComponent('https://archive.org/')]
     ];
@@ -407,6 +410,25 @@ liteRouter.get('/', async (req, res) => {
   }
   if (!requested && query) {
     const siteNames = {
+      'גוגל': 'https://www.google.com/',
+      'google': 'https://www.google.com/',
+      'ג׳ימייל': 'https://mail.google.com/',
+      'גימייל': 'https://mail.google.com/',
+      'gmail': 'https://mail.google.com/',
+      'מפות': 'https://maps.google.com/',
+      'גוגל מפות': 'https://maps.google.com/',
+      'תרגום': 'https://translate.google.com/',
+      'גוגל תרגום': 'https://translate.google.com/',
+      'וואלה': 'https://www.walla.co.il/',
+      'walla': 'https://www.walla.co.il/',
+      'מאקו': 'https://www.mako.co.il/',
+      'mako': 'https://www.mako.co.il/',
+      'פייסבוק': 'https://www.facebook.com/',
+      'facebook': 'https://www.facebook.com/',
+      'אינסטגרם': 'https://www.instagram.com/',
+      'instagram': 'https://www.instagram.com/',
+      'וואטסאפ': 'https://web.whatsapp.com/',
+      'whatsapp': 'https://web.whatsapp.com/',
       'ווינט': 'https://www.ynet.co.il/',
       'ynet': 'https://www.ynet.co.il/',
       'חדשות': 'https://www.ynet.co.il/',
