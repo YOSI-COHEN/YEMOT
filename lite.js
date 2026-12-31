@@ -312,8 +312,14 @@ export function configureLiteChat({ systemInstruction }) {
   });
 
   liteRouter.get('/chat', (req, res) => {
-    res.status(200).set('Content-Type', 'text/html; charset=utf-8')
-      .send(simpleLinksPage('FREE AI CHAT SITES', aiLinks));
+    const content = '<h2>צ\'אט – שאלה ותשובה</h2>' +
+      '<form method="post" action="/lite/chat/send">' +
+      '<input type="hidden" name="session" value="' + randomUUID() + '">' +
+      '<input name="question" type="text" maxlength="1200" required placeholder="כתוב שאלה..." dir="auto">' +
+      '<button type="submit">שלח</button></form>' +
+      '<p><a href="/lite">חזרה לדף הבית</a></p><hr><h3>אתרי צ\'אט נוספים</h3>' +
+      aiLinks.map(([label, href]) => dualLinkHtml(label, href)).join('');
+    res.type('html').send(pageShell(content, 'צ\'אט', ''));
   });
   liteRouter.get('/ai', (req, res) => {
     res.status(200).set('Content-Type', 'text/html; charset=utf-8')
@@ -594,6 +600,7 @@ liteRouter.get('/', async (req, res) => {
     ];
     const shortcutHtml = shortcuts.map(([label, href]) => '<li>' + dualLinkHtml(label, href) + '</li>').join('');
     const home = '<h2>גלישה קלה</h2>' +
+      '<p><a href="/lite/chat">צ\'אט – שאלה ותשובה</a></p>' +
       '<h3>פתיחת אתר או חיפוש</h3>' + searchForm() +
       '<p><small>אפשר גם לבחור אתר מהרשימה למטה. Google נפתח ישירות, מחוץ למצב הקריאה הקל.</small></p>' +
       '<hr><h3>חיפוש בוויקיפדיה</h3>' +
