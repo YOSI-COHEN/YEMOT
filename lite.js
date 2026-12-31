@@ -148,7 +148,7 @@ function simplifyHtml(source, pageUrl, preserveForms = false) {
   let clipped = false;
   if (body.length > 65000) { body = body.slice(0, 65000); clipped = true; }
   if (clipped) body += '<p><b>הדף קוצר כדי לחסוך בזיכרון של הטלפון.</b></p>';
-  body = body.replace(/<a\\b([^>]*?)href="(\\/lite\\?url=[^"]+)"([^>]*)>([\\s\\S]*?)<\\/a>/gi,
+  body = body.replace(/<a\b([^>]*?)href="(\/lite\?url=[^"]+)"([^>]*)>([\s\S]*?)<\/a>/gi,
     (whole, before, proxyHref, after, inner) => {
       let directHref = proxyHref;
       try { directHref = new URL(proxyHref, 'https://yemot-web-lite.onrender.com').searchParams.get('url') || proxyHref; } catch {}
