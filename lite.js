@@ -221,6 +221,52 @@ export function configureLiteChat({ systemInstruction }) {
     ['WIKIPEDIA SEARCH', '/lite/wiki']
   ];
 
+  // Links copied from NetFree's public "common sites" directory.
+  const netfreeGroups = [
+    ['אשראי', [['לאומי כארד','https://www.max.co.il'],['ויזה כאל','https://www.cal-online.co.il'],['ישראכרט','https://digital.isracard.co.il'],['אמריקן אקספרס - ישראל','https://he.americanexpress.co.il'],['אמריקן אקספרס','https://www.americanexpress.com']]],
+    ['אתרי ממשלה', [['משרד האוצר','https://www.mof.gov.il'],['משרד המשפטים','https://justice.gov.il'],['משרד התחבורה','https://www.gov.il'],['משרד החינוך','https://www.gov.il'],['פיקוד העורף','https://www.oref.org.il'],['ביטוח לאומי','https://www.btl.gov.il'],['משרד הרווחה','https://www.molsa.gov.il'],['המשרד להגנת הסביבה','https://www.sviva.gov.il'],['משרד הפנים','https://www.moin.gov.il'],['משרד הבינוי והשיכון','https://www.moch.gov.il'],['משרד הבטחון','https://www.mod.gov.il'],['משרד החוץ','https://mfa.gov.il'],['משרד העליה והקליטה','https://www.moia.gov.il'],['משרד הכלכלה והתעשיה','https://www.economy.gov.il'],['חברת החשמל לישראל','https://www.iec.co.il'],['משרד הבריאות','https://www.health.gov.il'],['רשות המיסים','https://taxes.gov.il']]],
+    ['בנקים', [['בנק אגוד','https://www.unionbank.co.il'],['בנק דיסקונט','https://www.discountbank.co.il'],['בנק הדואר','https://www.bankhadoar.co.il'],['בנק הפועלים','https://www.bankhapoalim.co.il'],['בנק יהב','https://www.yahav.co.il'],['בנק ירושלים','https://www.bankjerusalem.co.il'],['בנק לאומי','https://www.leumi.co.il'],['בנק מזרחי טפחות','https://www.mizrahi-tefahot.co.il'],['בנק מסד','https://online.bankmassad.co.il'],['בנק מרכנתיל','https://www.mercantile.co.il'],['בנק פאגי','https://online.pagi.co.il'],['הבנק הבינלאומי','https://online.fibi.co.il']]],
+    ['בתי חולים', [['בית חולים תל השומר','https://www.sheba.co.il'],['בית חולים איכילוב','https://www.tasmc.org.il'],['בית חולים מעיני הישועה','https://www.mymc.co.il'],['בית חולים אסף הרופא','https://www.assafh.org'],['בית חולים רמב"ם','https://www.rambam.org.il'],['בית חולים וולפסון','https://www.wolfson.org.il'],['בית חולים הדסה','https://www.hadassah.org.il'],['בית חולים שערי צדק','https://www.szmc.org.il']]],
+    ['דואר אלקטרוני', [['ג׳ימייל','https://mail.google.com'],['אוטלוק - הוטמייל','https://www.outlook.com'],['יאהו','https://mail.yahoo.com'],['וואלה','https://friends.walla.co.il']]],
+    ['דואר ושליחויות', [['דואר ישראל','https://www.israelpost.co.il'],['UPS','https://www.ups.com'],['DHL','https://www.dhl.com'],['צ׳יטה','https://www.chitadelivery.co.il'],['EMS','https://www.ems.post']]],
+    ['חדשות', [['JDN','https://www.jdn.co.il'],['לדעת','https://ladaat.co'],['רדיו קול חי','https://www.93fm.co.il'],['כל רגע','https://kore.co.il'],['המודיע (באנגלית)','https://hamodia.com']]],
+    ['וידאו', [['וידאו טוב','https://video-tov.glat.ovh']]],
+    ['יהדות', [['מצלמות הכותל','https://kotel-cams.ml'],['הקרן למורשת הכותל המערבי','https://www.thekotel.org'],['זמני היום בהלכה בכל מקום בעולם','https://www.myzmanim.com'],['תורת יוסף - עלונים וגיליונות לפרשת השבוע ולחגי ישראל','https://toratyosef.co.il']]],
+    ['כלכלה', [['בורסת ישראל','https://www.tase.co.il'],['שערי מט"ח','https://www.boi.org.il'],['חדשות כלכלה','https://www.sponser.co.il'],['מדדי מניות וסקטורים בעולם','https://il.investing.com']]],
+    ['לוחות', [['יד 2','https://www.yad2.co.il'],['אגורה','https://www.agora.co.il'],['הומלס','https://www.homeless.co.il'],['dira4me','https://dira4me.co.il'],['מדלן','https://www.madlan.co.il'],['גלאט 2','https://www.glat2.co.il'],['מניבים','https://menivim.net']]],
+    ['לימודים', [['מתמטיקה - M-math','https://www.m-math.co.il'],['תכנות - מאגר מקורות למידה','https://koshercode.netlify.app']]],
+    ['מוסיקה', [['ג׳ואיש מיוזיק FM','https://jewishmusic.fm'],['טוקר FM','https://www.toker.fm'],['גאולה FM','https://www.geula.fm'],['קול חי מיוזיק','https://kcm.fm'],['היכל הנגינה','https://www.hngn.co.il']]],
+    ['מודיעין', [['חיפוש 144','https://www.b144.co.il'],['חיפוש הפוך','https://441il.com'],['זיהוי מספרי טלפון','https://www.truecaller.com'],['המדריך החרדי','https://www.402.co.il'],['דפי זהב','https://www.d.co.il'],['קשר כשר','https://kkasher.co.il'],['כתובות וטלפונים בארה"ב','https://www.whitepages.com']]],
+    ['מנועי חיפוש', [['גוגל','https://www.google.com'],['חיפוש גוגל בתוך אתר','https://sg.liy.ovh']]],
+    ['מכירות', [['משנת יוסף','https://mishnatyosef.org'],['המכירה השכונתית','https://www.sales.org.il']]],
+    ['מפות וניווט', [['ווייז','https://www.waze.com'],['מפות גוגל','https://maps.google.com'],['מפות בינג','https://www.bing.com/maps']]],
+    ['עיריות', [['עיריית ירושלים','https://www.jerusalem.muni.il'],['עיריית בני ברק','https://www.bnei-brak.muni.il'],['עיריית בית שמש','https://betshemesh.muni.il'],['עיריית תל אביב','https://www.tel-aviv.gov.il'],['עיריית מודיעין עילית','https://www.modil.org.il'],['עיריית ביתר עילית','https://www.betar-illit.muni.il'],['עיריית אלעד','https://www.elad.muni.il'],['עיריית אשדוד','https://www.ashdod.muni.il'],['עיריית אופקים','https://www.ofaqim.muni.il'],['עיריית פתח תקוה','https://www.petah-tikva.muni.il']]],
+    ['עמותות', [['בוני עולם','https://www.boneiolam.co.il'],['עזר מציון','https://www.ami.org.il'],['יד שרה','https://yad-sarah.net'],['אאוטנט','https://out-net.net']]],
+    ['פורומים חרדיים', [['פורום נטפרי','https://forum.netfree.link'],['פרוג','https://www.prog.co.il'],['תחומים','https://tchumim.com'],['פורום בנקל','https://forum.benakel.org'],['אידישע וועלט','https://www.ivelt.com'],['מתמחים.טופ','https://mitmachim.top']]],
+    ['קופות חולים', [['מכבי','https://www.maccabi4u.co.il'],['כללית','https://www.clalit.co.il'],['מאוחדת','https://www.meuhedet.co.il'],['לאומית','https://www.leumit.co.il']]],
+    ['קופות צדקה', [['קופת העיר','https://www.kupat.org.il'],['ועד הרבנים','https://www.vaadharabanim.co.il'],['נדרים פלוס','https://www.matara.pro'],['קהילות','https://kehilot.info']]],
+    ['קניות ומכירות', [['זאפ – השוואת מחירים','https://www.zap.co.il'],['CHP השוואת מחירים','https://chp.co.il'],['איביי','https://www.ebay.com'],['אמזון','https://www.amazon.com'],['נקסט','https://il.nextdirect.com'],['עלי אקספרס - אנגלית','https://www.aliexpress.com'],['עלי אקספרס - עברית','https://he.aliexpress.com'],['מועדפים - אתרי מכירות חרדיים','https://moadafim.co.il']]],
+    ['שיחות וידאו', [['גוגל האנגאוטס','https://hangouts.google.com'],['זום','https://zoom.us'],['גוגל מיט','https://meet.google.com'],['ספייק','https://video.spike.chat'],['טאקי','https://talky.io'],['AppRTC','https://appr.tc']]],
+    ['שליחת קבצים גדולים', [['ג׳מבו מייל','https://www.jumbomail.me'],['העברת קבצים גדולים','https://send.magicode.me'],['דרופבוקס','https://www.dropbox.com'],['filemail','https://www.filemail.com'],['WeTransfer','https://wetransfer.com']]],
+    ['שפות ותרגומים', [['תרגום גוגל','https://translate.google.com'],['תרגום בינג','https://www.bing.com/translator']]],
+    ['תורני', [['היברו בוקס','https://www.hebrewbooks.org'],['קול הלשון','https://www.kolhalashon.com'],['תורת אמת','https://www.toratemetfreeware.com'],['פורום לתורה','https://www.tora-forum.co.il'],['אוצר החכמה','https://www.otzar.org'],['נדברו','https://www.nidberu.org'],['שיתופתא','https://shitufta.org.il'],['מרכבה','https://www.themercava.com'],['עלונים - גליונות פרשת השבוע','https://ladaat.web-star.co.il'],['עלונים - גליונות','https://yiddishevinkel.com'],['שטייגען','https://www.yadmeir.co.il'],['ויקיטקסט','https://he.wikisource.org'],['אוצר הספרים היהודי השיתופי','https://wiki.jewishbooks.org.il'],['מורשת מרן','https://moreshet-maran.com'],['קו ההלכה הספרדי','https://kavhalacha.co.il']]],
+    ['תמונות', [['ABSFreePic.com','https://absfreepic.com'],['PEXELS','https://www.pexels.com'],['pixabay','https://pixabay.com'],['StockSnap.io','https://stocksnap.io'],['ImageSource','https://www.imagesource.com'],['123RF','https://www.123rf.com'],['אדובי סטוק','https://stock.adobe.com'],['שאטרסטוק','https://www.shutterstock.com'],['ביגסטוק','https://www.bigstockphoto.com'],['iStock','https://www.istockphoto.com'],['Pikwizard','https://pikwizard.com']]],
+    ['תחבורה', [['מודיעין ארצי','https://www.bus.co.il'],['מוביט','https://moovitapp.com'],['אגד','https://www.egged.co.il'],['דן','https://www.dan.co.il'],['רכבת ישראל','https://www.rail.co.il'],['קווים עילית','https://www.kavim-t.com'],['סופרבוס','https://www.superbus.co.il'],['מטרופולין','https://www.metropoline.com'],['נתיב אקספרס','https://www.nateevexpress.com'],['אפיקים','https://www.electra-afikim.co.il'],['רב קו אונליין','https://ravkavonline.co.il'],['איפה בוס','https://www.efobus.com'],['גלים - שירותי תחבורה ציבורית','https://www.galeem.co.il'],['לו"ז משרד התחבורה','https://bus.gov.il'],['כביש 6','https://www.kvish6.co.il']]],
+    ['תחזית מזג אויר', [['השירות המטאורולוגי','https://ims.gov.il'],['חזי דיין','https://israelweather.co.il'],['ירושמיים','https://www.02ws.co.il']]],
+    ['תקשורת', [['בזק','https://www.bezeq.co.il'],['הוט','https://www.hot.net.il'],['פרטנר','https://www.partner.co.il'],['פלאפון','https://www.pelephone.co.il'],['סלקום','https://www.cellcom.co.il'],['הוט מובייל','https://www.hotmobile.co.il'],['גולן טלקום','https://www.golantelecom.co.il'],['רמי לוי תקשורת','https://mobile.rami-levy.co.il'],['019','https://019mobile.co.il'],['בדיקת מהירות גלישה','https://www.bezeq.co.il'],['פרי פקס','https://www.freefax.co.il'],['מי פקס','https://www.myfax.co.il']]]
+  ];
+
+  const netfreePage = '<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8">' +
+    '<meta name="viewport" content="width=device-width,initial-scale=1"><title>אתרים נפוצים - נטפרי</title></head><body>' +
+    '<h3>אתרים נפוצים - כל הקישורים</h3><p><a href="https://netfree.link/common-sites">המקור באתר נטפרי</a></p>' +
+    netfreeGroups.map(([group, links]) => '<h4>' + group + '</h4>' +
+      links.map(([label, href]) => '<p><a href="' + href + '">' + label + '</a></p>').join('')).join('') +
+    '<p><a href="/lite/">חזרה לדף הבית</a></p></body></html>';
+
+  liteRouter.get('/netfree-sites', (req, res) => {
+    res.status(200).set('Content-Type', 'text/html; charset=utf-8').send(netfreePage);
+  });
+
   liteRouter.get('/chat', (req, res) => {
     res.status(200).set('Content-Type', 'text/html; charset=utf-8')
       .send(simpleLinksPage('FREE AI CHAT SITES', aiLinks));
@@ -463,6 +509,7 @@ liteRouter.get('/', async (req, res) => {
     const shortcuts = [
       ['צ\'אט AI – אתרי AI חינמיים', '/lite/ai'],
       ['מנועי חיפוש – כל המנועים', '/lite/search-engines'],
+      ['אתרים נפוצים – רשימת נטפרי המלאה', '/lite/netfree-sites'],
       ['Google – חיפוש בגוגל', 'https://www.google.com/'],
       ['Gmail – דואר אלקטרוני', '/lite?url=' + encodeURIComponent('https://mail.google.com/')],
       ['Google Maps – מפות', '/lite?url=' + encodeURIComponent('https://maps.google.com/')],
