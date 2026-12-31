@@ -99,10 +99,16 @@ function escapeHtml(value) {
   })[ch]);
 }
 
-function simplifyHtml(source, pageUrl) {
+function simplifyHtml(source, pageUrl, preserveForms = false) {
   let html = source.replace(/<!--[\s\S]*?-->/g, '');
-  html = html.replace(/<(script|style|noscript|iframe|frame|frameset|object|embed|svg|canvas|video|audio|picture|form|button|input|select|textarea|nav|footer|header|aside)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '');
-  html = html.replace(/<(script|style|link|meta|base|iframe|frame|object|embed|source|img|input|button|form)\b[^>]*\/?>/gi, '');
+  const removable = preserveForms
+    ? 'script|style|noscript|iframe|frame|frameset|object|embed|svg|canvas|video|audio|picture|nav|footer|header|aside'
+    : 'script|style|noscript|iframe|frame|frameset|object|embed|svg|canvas|video|audio|picture|form|button|input|select|textarea|nav|footer|header|aside';
+  html = html.replace(new RegExp('<(' + removable + ')\\\\b[^>]*>[\\\\s\\\\S]*?<\\\\/\\\\1\\\\s*>', 'gi'), '');
+  const removableVoid = preserveForms
+    ? 'script|style|link|meta|base|iframe|frame|object|embed|source|img'
+    : 'script|style|link|meta|base|iframe|frame|object|embed|source|img|input|button|form';
+  html = html.replace(new RegExp('<(' + removableVoid + ')\\\\b[^>]*\\\\/?>', 'gi'), '');
   html = html.replace(/<([a-z][a-z0-9:-]*)\b([^>]*)>/gi, (whole, tag, attrs) => {
     const clean = attrs
       .replace(/\s+on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
@@ -121,6 +127,9 @@ function simplifyHtml(source, pageUrl) {
         return '<a href="/lite?url=' + encodeURIComponent(absolute.href) + '"' + after + '>';
       } catch { return '<a' + before + '>'; }
     });
+  if (preserveForms) {
+    html = html.replace(/<form\\b[^>]*>/gi, '<form method="get" action="/lite/google-search">');
+  }
   html = html.replace(/<\/?(?:font|center|small|big|strike|marquee)\b[^>]*>/gi, '');
   const title = (html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '')
     .replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim().slice(0, 100);
@@ -340,36 +349,24 @@ function searchForm(value = '') {
 
 
 liteRouter.get('/google', async (req, res) => {
-  const query = String(req.query.q || '').trim().slice(0, 180);
-  if (!query) {
-    const content = '<h2>חיפוש בגוגל</h2>' +
-      '<form method="get" action="/lite/google"><input name="q" placeholder="מה לחפש בגוגל?" dir="auto" required>' +
-      '<button type="submit">חפש בגוגל</button></form>' +
-      '<p><a href="/lite">חזרה לרשימת האתרים</a></p>';
-    return res.type('html').send(pageShell(content, 'חיפוש בגוגל', ''));
-  }
   try {
-    const googleUrl = 'https://www.google.com/search?gbv=1&num=10&q=' + encodeURIComponent(query);
-    const page = await fetchPage(googleUrl);
-    let results = await extractResults(page.text, googleUrl, 'google');
-    if (!results.length) results = await searchWeb(query);
-    const items = results.map(item =>
-      '<h3><a href="/lite?url=' + encodeURIComponent(item.url) + '">' + escapeHtml(item.title) + '</a></h3>' +
-      '<p>' + escapeHtml(item.url) + '</p><hr>'
-    ).join('');
-    const content = '<h2>תוצאות חיפוש בגוגל</h2>' +
-      '<form method="get" action="/lite/google"><input name="q" value="' + escapeHtml(query) +
-      '" placeholder="מה לחפש?" dir="auto"><button type="submit">חפש</button></form>' +
-      (items || '<p>לא נמצאו תוצאות.</p>') +
-      '<p><a href="/lite">חזרה לרשימת האתרים</a></p>';
-    return res.type('html').send(pageShell(content, 'גוגל: ' + query, ''));
+    const page = await fetchPage('https://www.google.com/webhp?igu=1');
+    const simple = simplifyHtml(page.text, page.url, true);
+    const content = '<p><a href="/lite">חזרה לרשימת האתרים</a></p>' +
+      '<h2>' + escapeHtml(simple.title || 'Google') + '</h2>' + simple.body;
+    return res.type('html').send(pageShell(content, 'Google', ''));
   } catch (error) {
-    const content = '<h2>החיפוש לא הצליח</h2><p>' + escapeHtml(error.message || 'שגיאה') + '</p>' +
-      '<form method="get" action="/lite/google"><input name="q" value="' + escapeHtml(query) +
-      '" placeholder="נסה שוב" dir="auto"><button type="submit">חפש</button></form>' +
-      '<p><a href="/lite">חזרה לרשימת האתרים</a></p>';
-    return res.status(502).type('html').send(pageShell(content, 'שגיאת חיפוש', ''));
+    return res.status(502).type('html').send(pageShell(
+      '<h2>לא ניתן לפתוח את Google במצב הקל</h2><p>' +
+      escapeHtml(error.message || 'שגיאה') + '</p><p><a href="/lite">חזרה</a></p>',
+      'Google', ''));
   }
+});
+
+liteRouter.get('/google-search', (req, res) => {
+  const query = String(req.query.q || '').trim().slice(0, 180);
+  if (!query) return res.redirect(302, '/lite/google');
+  return res.redirect(302, 'https://www.google.com/search?gbv=1&q=' + encodeURIComponent(query));
 });
 
 liteRouter.get('/wiki', async (req, res) => {
@@ -419,7 +416,7 @@ liteRouter.get('/', async (req, res) => {
   const query = String(req.query.q || '').trim();
   if (!requested && !query) {
     const shortcuts = [
-      ['Google – חיפוש בגוגל', 'https://www.google.com/'],
+      ['Google – חיפוש בגוגל', '/lite/google'],
       ['Gmail – דואר אלקטרוני', '/lite?url=' + encodeURIComponent('https://mail.google.com/')],
       ['Google Maps – מפות', '/lite?url=' + encodeURIComponent('https://maps.google.com/')],
       ['Google Translate – תרגום', '/lite?url=' + encodeURIComponent('https://translate.google.com/')],
@@ -441,7 +438,7 @@ liteRouter.get('/', async (req, res) => {
     ).join('');
     const home = '<h2>גלישה קלה</h2>' +
       '<h3>פתיחת אתר או חיפוש</h3>' + searchForm() +
-      '<p><small>אפשר גם לבחור אתר מהרשימה למטה. חיפוש גוגל נפתח דרך טופס החיפוש הקל שלנו.</small></p>' +
+      '<p><small>אפשר גם לבחור אתר מהרשימה למטה. גוגל נפתח במצב קל עם טופס החיפוש המקורי.</small></p>' +
       '<hr><h3>חיפוש בוויקיפדיה</h3>' +
       '<form method="get" action="/lite/wiki"><input name="q" placeholder="חפש בוויקיפדיה העברית" dir="auto"><button type="submit">חפש בוויקיפדיה</button></form>' +
       '<hr><h3>כניסה מהירה לאתרים</h3><ul>' + shortcutHtml + '</ul>' +
@@ -450,7 +447,7 @@ liteRouter.get('/', async (req, res) => {
   }
   if (!requested && query) {
     if (['גוגל', 'google'].includes(query.toLowerCase())) {
-      return res.redirect(302, 'https://www.google.com/');
+      return res.redirect(302, '/lite/google');
     }
     const siteNames = {
       'גוגל': 'https://www.google.com/',
