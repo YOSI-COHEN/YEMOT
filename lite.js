@@ -441,7 +441,15 @@ async function searchWeb(query) {
     if (!item.value.length) failures.push(provider.name + ': לא נמצאו תוצאות');
   });
   if (merged.length) return merged;
-  throw new Error('לא הצלחתי לקבל תוצאות ממנועי החיפוש. ' + failures.join(' | '));
+
+  // If server-side scraping is blocked or the providers change their HTML,
+  // keep search usable on old phones by linking to each provider's own results.
+  const q = encodeURIComponent(query);
+  return [
+    { title: 'פתח תוצאות ב-Google', url: 'https://www.google.com/search?q=' + q, source: 'Google - חיפוש ישיר' },
+    { title: 'פתח תוצאות ב-Bing', url: 'https://www.bing.com/search?q=' + q, source: 'Bing - חיפוש ישיר' },
+    { title: 'פתח תוצאות ב-DuckDuckGo', url: 'https://duckduckgo.com/?q=' + q, source: 'DuckDuckGo - חיפוש ישיר' }
+  ];
 }
 
 async function fetchWikiJson(urlValue) {
