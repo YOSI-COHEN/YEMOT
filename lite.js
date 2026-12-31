@@ -178,15 +178,16 @@ export function configureLiteChat({ systemInstruction }) {
   }
 
   liteRouter.get('/chat', (req, res) => {
-    const id = randomUUID();
-    chatSessions.set(id, { history: [], messages: [], updatedAt: Date.now() });
-    const content = '<h2>צ\'אט AI</h2><p>כתוב שאלה וקבל תשובה.</p>' +
-      '<form method="post" action="/lite/chat/send">' +
-      '<input type="hidden" name="session" value="' + id + '">' +
-      '<input name="question" type="text" maxlength="1200" required placeholder="כתוב כאן את השאלה..." dir="auto">' +
-      '<button type="submit">שלח</button></form>' +
-      '<p><a href="/lite">חזרה לגלישה</a></p>' + aiAlternativesHtml();
-    res.type('html').send(pageShell(content, 'צ\'אט AI', ''));
+    const html = '<!doctype html><html><head><meta charset="utf-8">' +
+      '<meta name="viewport" content="width=device-width,initial-scale=1">' +
+      '<title>AI Chat Links</title></head><body>' +
+      '<h3>AI CHAT</h3>' +
+      '<p><a href="https://talkai.info/he/">TALKAI - START CHAT</a></p>' +
+      '<p><a href="https://obscurify.ai/">OBSCURIFY - START CHAT</a></p>' +
+      '<p><a href="https://chatgpt.com/">CHATGPT - OFFICIAL SITE</a></p>' +
+      '<p><a href="/lite/">BACK</a></p>' +
+      '</body></html>';
+    res.status(200).set('Content-Type', 'text/html; charset=utf-8').send(html);
   });
 
   liteRouter.post('/chat/send', async (req, res) => {
