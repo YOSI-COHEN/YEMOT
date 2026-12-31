@@ -268,7 +268,7 @@ async function extractResults(html, baseUrl, mode) {
   }
 
   if (!results.length && (mode === 'bing' || mode === 'google')) {
-    const anchors = /<a\\b[^>]*href=["']([^"']+)["'][^>]*>([\\s\\S]*?)<\\/a>/gi;
+    const anchors = /<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
     while ((match = anchors.exec(html)) && results.length < 10) {
       const title = plainText(match[2]);
       if (title.length >= 3 && title.length <= 180) await add(match[1], title);
@@ -385,11 +385,24 @@ liteRouter.get('/', async (req, res) => {
   const requested = String(req.query.url || '').trim();
   const query = String(req.query.q || '').trim();
   if (!requested && !query) {
-    const home = '<h2>חיפוש באינטרנט</h2>' + searchForm() +
-      '<p><b>חיפוש בוויקיפדיה:</b></p>' +
+    const shortcuts = [
+      ['ויקיפדיה בעברית', '/lite/wiki?title=עמוד ראשי'],
+      ['ספריא – ספרי יהדות', '/lite?url=' + encodeURIComponent('https://www.sefaria.org.il/')],
+      ['היברובוקס – ספרים סרוקים', '/lite?url=' + encodeURIComponent('https://www.hebrewbooks.org/')],
+      ['ynet – חדשות', '/lite?url=' + encodeURIComponent('https://www.ynet.co.il/')],
+      ['אתר gov.il', '/lite?url=' + encodeURIComponent('https://www.gov.il/')],
+      ['ארכיון האינטרנט', '/lite?url=' + encodeURIComponent('https://archive.org/')]
+    ];
+    const shortcutHtml = shortcuts.map(([label, href]) =>
+      '<li><a href="' + href + '">' + escapeHtml(label) + '</a></li>'
+    ).join('');
+    const home = '<h2>גלישה קלה</h2>' +
+      '<h3>פתיחת אתר או חיפוש</h3>' + searchForm() +
+      '<p><small>כתובת אתר אפשר לכתוב גם בלי https://, למשל ynet.co.il</small></p>' +
+      '<hr><h3>חיפוש בוויקיפדיה</h3>' +
       '<form method="get" action="/lite/wiki"><input name="q" placeholder="חפש בוויקיפדיה העברית" dir="auto"><button type="submit">חפש בוויקיפדיה</button></form>' +
-      '<p><a href="/lite/wiki?title=עמוד ראשי">פתיחת ויקיפדיה העברית</a></p>' +
-      '<p><small>אפשר גם להקליד כתובת אתר מלאה בשורת החיפוש כדי לפתוח אתר.</small></p>';
+      '<hr><h3>כניסה מהירה לאתרים</h3><ul>' + shortcutHtml + '</ul>' +
+      '<p><small>האתרים נפתחים דרך מצב הקריאה הקל. אתרים מסוימים עשויים שלא להציג את כל התכונות שלהם.</small></p>';
     return res.type('html').send(pageShell(home, 'גלישה קלה', ''));
   }
   if (!requested && query) {
