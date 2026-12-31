@@ -4,7 +4,7 @@ import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 
 export const liteRouter = express.Router();
-const MAX_BYTES = 1500000;
+const MAX_BYTES = 750000;
 const TIMEOUT_MS = 12000;
 
 function isPublicAddress(address) {
@@ -93,6 +93,18 @@ async function fetchPage(startUrl) {
   throw new Error('לא ניתן לפתוח את האתר');
 }
 
+function dualLinkHtml(label, href) {
+  const safeLabel = escapeHtml(label);
+  let directHref = String(href || '');
+  if (directHref.startsWith('/lite?url=')) {
+    try { directHref = new URL(directHref, 'https://yemot-web-lite.onrender.com').searchParams.get('url') || directHref; } catch {}
+  }
+  const isExternal = /^https?:\/\//i.test(directHref);
+  const serverHref = isExternal ? '/lite?url=' + encodeURIComponent(directHref) : String(href || '/lite/');
+  return '<p><b>' + safeLabel + '</b><br><a href="' + escapeHtml(serverHref) + '">פתיחה דרך השרת</a> | ' +
+    '<a href="' + escapeHtml(directHref) + '">פתיחה באתר עצמו</a></p>';
+}
+
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, ch => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -132,7 +144,17 @@ function simplifyHtml(source, pageUrl, preserveForms = false) {
   html = html.replace(/<\/?(?:font|center|small|big|strike|marquee)\b[^>]*>/gi, '');
   const title = (html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '')
     .replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim().slice(0, 100);
-  const body = html.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i)?.[1] || html;
+  let body = html.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i)?.[1] || html;
+  let clipped = false;
+  if (body.length > 65000) { body = body.slice(0, 65000); clipped = true; }
+  if (clipped) body += '<p><b>הדף קוצר כדי לחסוך בזיכרון של הטלפון.</b></p>';
+  body = body.replace(/<a\\b([^>]*?)href="(\\/lite\\?url=[^"]+)"([^>]*)>([\\s\\S]*?)<\\/a>/gi,
+    (whole, before, proxyHref, after, inner) => {
+      let directHref = proxyHref;
+      try { directHref = new URL(proxyHref, 'https://yemot-web-lite.onrender.com').searchParams.get('url') || proxyHref; } catch {}
+      return '<a' + before + 'href="' + proxyHref + '"' + after + '>' + inner + '</a> ' +
+        '<a href="' + escapeHtml(directHref) + '">[פתיחה באתר עצמו]</a>';
+    });
   return { title: title || pageUrl, body: body };
 }
 
@@ -178,9 +200,7 @@ export function configureLiteChat({ systemInstruction }) {
   }
 
   const simpleLinksPage = (heading, links) => {
-    const items = links.map(([label, href]) =>
-      '<p><a href="' + href + '">' + label + '</a></p>'
-    ).join('');
+    const items = links.map(([label, href]) => dualLinkHtml(label, href)).join('');
     return '<!doctype html><html><head><meta charset="utf-8">' +
       '<meta name="viewport" content="width=device-width,initial-scale=1">' +
       '<title>' + heading + '</title></head><body>' +
@@ -532,9 +552,7 @@ liteRouter.get('/', async (req, res) => {
       ['אתר gov.il', '/lite?url=' + encodeURIComponent('https://www.gov.il/')],
       ['ארכיון האינטרנט', '/lite?url=' + encodeURIComponent('https://archive.org/')]
     ];
-    const shortcutHtml = shortcuts.map(([label, href]) =>
-      '<li><a href="' + href + '">' + escapeHtml(label) + '</a></li>'
-    ).join('');
+    const shortcutHtml = shortcuts.map(([label, href]) => '<li>' + dualLinkHtml(label, href) + '</li>').join('');
     const home = '<h2>גלישה קלה</h2>' +
       '<h3>פתיחת אתר או חיפוש</h3>' + searchForm() +
       '<p><small>אפשר גם לבחור אתר מהרשימה למטה. Google נפתח ישירות, מחוץ למצב הקריאה הקל.</small></p>' +
@@ -590,8 +608,7 @@ liteRouter.get('/', async (req, res) => {
     try {
       const results = await searchWeb(query);
       const items = results.length ? results.map(item =>
-        '<h3><a href="/lite?url=' + encodeURIComponent(item.url) + '">' + escapeHtml(item.title) +
-        '</a></h3><p>' + escapeHtml(item.url) + '</p><p>' + escapeHtml(item.snippet) + '</p><hr>'
+        dualLinkHtml(item.title, item.url) + '<p>' + escapeHtml(item.snippet) + '</p><hr>'
       ).join('') : '<p>לא נמצאו תוצאות. נסה מילים אחרות.</p>';
       const content = '<h2>תוצאות חיפוש</h2>' + searchForm(query) + items;
       return res.type('html').send(pageShell(content, 'חיפוש: ' + query, ''));
