@@ -49,7 +49,8 @@ async function validatePublicUrl(value) {
   return url;
 }
 
-async function fetchPage(startUrl) {
+async function fetchPage(startUrl, options = {}) {
+  const maxBytes = options.maxBytes || MAX_BYTES;
   let url = await validatePublicUrl(startUrl);
   for (let redirects = 0; redirects <= 4; redirects++) {
     const controller = new AbortController();
@@ -58,7 +59,7 @@ async function fetchPage(startUrl) {
     try {
       response = await fetch(url, {
         method: 'GET', redirect: 'manual', signal: controller.signal,
-        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; WebLite/1.0)', 'Accept': 'text/html,text/plain;q=0.9' }
+        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; WebLite/1.0)', 'Accept': 'text/html,text/plain;q=0.9', ...options.headers }
       });
     } finally { clearTimeout(timer); }
 
@@ -73,7 +74,7 @@ async function fetchPage(startUrl) {
     if (!type.includes('text/html') && !type.includes('text/plain') && !type.includes('application/xhtml')) {
       throw new Error('האתר אינו מחזיר דף טקסט או HTML');
     }
-    if (Number(response.headers.get('content-length') || 0) > MAX_BYTES) throw new Error('הדף גדול מדי להצגה בטלפון');
+    if (Number(response.headers.get('content-length') || 0) > maxBytes) throw new Error('הדף גדול מדי להצגה בטלפון');
     const reader = response.body && response.body.getReader();
     if (!reader) throw new Error('לא התקבל תוכן מהאתר');
     const chunks = [];
@@ -82,7 +83,7 @@ async function fetchPage(startUrl) {
       const part = await reader.read();
       if (part.done) break;
       total += part.value.byteLength;
-      if (total > MAX_BYTES) { await reader.cancel(); throw new Error('הדף גדול מדי להצגה בטלפון'); }
+      if (total > maxBytes) { await reader.cancel(); throw new Error('הדף גדול מדי להצגה בטלפון'); }
       chunks.push(part.value);
     }
     const bytes = new Uint8Array(total);
@@ -401,23 +402,46 @@ async function extractResults(html, baseUrl, mode) {
       if ((target.hostname === 'www.google.com' || target.hostname === 'google.com') && target.pathname === '/url') {
         target = new URL(target.searchParams.get('q') || target.searchParams.get('url') || '');
       }
+      // Bing wraps destination links in /ck/a?u=a1<base64url>
+      if (target.hostname.endsWith('bing.com') && target.pathname === '/ck/a') {
+        const packed = target.searchParams.get('u') || '';
+        if (packed.startsWith('a1')) target = new URL(Buffer.from(packed.slice(2), 'base64url').toString('utf8'));
+      }
+      // Yahoo wraps destination links in r.search.yahoo.com/.../RU=<url>/RK=
+      if (target.hostname === 'r.search.yahoo.com') {
+        const packed = target.pathname.match(/\/RU=([^/]+)/);
+        if (packed) target = new URL(decodeURIComponent(packed[1]));
+      }
       // DuckDuckGo Lite wraps destination links in /l/?uddg=...
       if (target.hostname.endsWith('duckduckgo.com') && target.pathname === '/l/') {
         const destination = target.searchParams.get('uddg');
         if (destination) target = new URL(destination);
       }
-      if (target.hostname.endsWith('duckduckgo.com') || target.hostname.endsWith('bing.com') || target.hostname.endsWith('google.com')) return;
+      if (target.hostname.endsWith('duckduckgo.com') || target.hostname.endsWith('bing.com') || target.hostname.endsWith('google.com') ||
+          target.hostname.endsWith('yahoo.com') || target.hostname.endsWith('search.brave.com')) return;
       if (!['http:', 'https:'].includes(target.protocol)) return;
       const safe = await validatePublicUrl(target.href);
       const title = plainText(rawTitle);
       if (!title || results.some(item => item.url === safe.href)) return;
-      results.push({ title, url: safe.href, source: mode === 'ddg' ? 'DuckDuckGo' : mode === 'bing' ? 'Bing' : 'Google' });
+      results.push({ title, url: safe.href, source: { ddg: 'DuckDuckGo', bing: 'Bing', google: 'Google', yahoo: 'Yahoo', brave: 'Brave' }[mode] });
     } catch { /* Ignore malformed and non-public results. */ }
   };
 
   let match;
   if (mode === 'ddg') {
-    const re = /<a\b[^>]*class=["'][^"']*result-link[^"']*["'][^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+    const re = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
+    while ((match = re.exec(html)) && results.length < 10) {
+      if (!/class=["'][^"']*result-link/i.test(match[1])) continue;
+      await add(match[1].match(/href=["']([^"']+)["']/i)?.[1], match[2]);
+    }
+  } else if (mode === 'yahoo') {
+    const re = /<a\b[^>]*href=["'](https?:\/\/r\.search\.yahoo\.com\/[^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+    while ((match = re.exec(html)) && results.length < 10) {
+      const heading = match[2].match(/<h3\b[^>]*>([\s\S]*?)<\/h3>/i);
+      if (heading) await add(match[1], heading[1]);
+    }
+  } else if (mode === 'brave') {
+    const re = /<a\b[^>]*href=["'](https?:\/\/[^"']+)["'][^>]*>(?:(?!<\/a>)[\s\S])*?<div\b[^>]*class=["'][^"']*\btitle\b[^"']*["'][^>]*>([\s\S]*?)<\/div>/gi;
     while ((match = re.exec(html)) && results.length < 10) await add(match[1], match[2]);
   } else if (mode === 'bing') {
     const re = /<li\b[^>]*class=["'][^"']*b_algo[^"']*["'][^>]*>[\s\S]*?<h2[^>]*>\s*<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
@@ -437,14 +461,16 @@ async function extractResults(html, baseUrl, mode) {
   return results;
 }
 async function searchWeb(query) {
-  // Run three lightweight HTML search endpoints together and merge their results.
+  // Run lightweight HTML search endpoints together and merge their results. Safe search is on.
   const providers = [
-    { name: 'DuckDuckGo', url: 'https://lite.duckduckgo.com/lite/?q=' + encodeURIComponent(query), mode: 'ddg' },
-    { name: 'Bing', url: 'https://www.bing.com/search?count=8&q=' + encodeURIComponent(query), mode: 'bing' },
-    { name: 'Google', url: 'https://www.google.com/search?gbv=1&num=8&q=' + encodeURIComponent(query), mode: 'google' }
+    { name: 'DuckDuckGo', url: 'https://lite.duckduckgo.com/lite/?kp=1&q=' + encodeURIComponent(query), mode: 'ddg' },
+    { name: 'Bing', url: 'https://www.bing.com/search?adlt=strict&count=8&q=' + encodeURIComponent(query), mode: 'bing' },
+    { name: 'Google', url: 'https://www.google.com/search?safe=active&gbv=1&num=8&q=' + encodeURIComponent(query), mode: 'google' },
+    { name: 'Yahoo', url: 'https://search.yahoo.com/search?vm=r&p=' + encodeURIComponent(query), mode: 'yahoo' },
+    { name: 'Brave', url: 'https://search.brave.com/search?safesearch=strict&q=' + encodeURIComponent(query), mode: 'brave' }
   ];
   const settled = await Promise.allSettled(providers.map(async provider => {
-    const page = await fetchPage(provider.url);
+    const page = await fetchPage(provider.url, { maxBytes: 2000000, headers: { 'Accept-Language': 'he-IL,he;q=0.9,en;q=0.8' } });
     return extractResults(page.text, provider.url, provider.mode);
   }));
   const merged = [];
@@ -454,18 +480,23 @@ async function searchWeb(query) {
     const provider = providers[index];
     if (item.status !== 'fulfilled') {
       failures.push(provider.name + ': ' + (item.reason?.message || 'שגיאה'));
-      console.warn('Search provider failed:', provider.name, item.reason?.message || item.reason);
+      console.warn('Search provider failed:', provider.name, item.reason?.message || item.reason, item.reason?.cause?.code || '');
       return;
     }
-    for (const result of item.value) {
-      if (merged.length >= 12) break;
+    console.log('Search provider results:', provider.name, item.value.length);
+    if (!item.value.length) failures.push(provider.name + ': לא נמצאו תוצאות');
+  });
+  // Take one result from each engine in turn, so that no single engine fills the list.
+  for (let rank = 0; rank < 10 && merged.length < 12; rank++) {
+    for (const item of settled) {
+      const result = item.status === 'fulfilled' && item.value[rank];
+      if (!result || merged.length >= 12) continue;
       const key = result.url.replace(/\/$/, '').toLowerCase();
       if (seen.has(key)) continue;
       seen.add(key);
       merged.push(result);
     }
-    if (!item.value.length) failures.push(provider.name + ': לא נמצאו תוצאות');
-  });
+  }
   if (merged.length) return merged;
 
   // If server-side scraping is blocked or the providers change their HTML,
