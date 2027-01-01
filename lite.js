@@ -1,46 +1,9 @@
 import express from 'express';
-import { randomUUID, createHmac } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 
 export const liteRouter = express.Router();
-
-// Entry code, set in the LITE_CODE environment variable. With no code set the pages stay open.
-const COOKIE_DAYS = 365;
-let failedLogins = [];
-
-// Signed with a server secret, so the cookie cannot be computed from guesses of a short code.
-function accessToken(code) {
-  return createHmac('sha256', process.env.OPENROUTER_API_KEY || 'web-lite').update('lite:' + code).digest('hex');
-}
-
-function loginPage(next, message) {
-  return pageShell('<h3>כניסה</h3>' + (message ? '<p>' + message + '</p>' : '') +
-    '<form method="post" action="/lite/login"><input type="hidden" name="next" value="' + escapeHtml(next) + '">' +
-    '<input type="password" name="code" maxlength="20" placeholder="קוד כניסה"><button type="submit">כניסה</button></form>', 'כניסה', '');
-}
-
-liteRouter.use((req, res, nextRoute) => {
-  const code = (process.env.LITE_CODE || '').trim();
-  if (!code) return nextRoute();
-  const cookie = 'lite_auth=' + accessToken(code);
-  if (String(req.headers.cookie || '').split(';').some(item => item.trim() === cookie)) return nextRoute();
-
-  if (req.method === 'POST' && req.path === '/login') {
-    const target = String(req.body?.next || '');
-    const next = /^\/lite([/?]|$)/.test(target) ? target : '/lite/';
-    // At most 20 wrong codes in 15 minutes, against guessing.
-    failedLogins = failedLogins.filter(time => Date.now() - time < 15 * 60 * 1000);
-    if (failedLogins.length >= 20) return res.status(429).type('html').send(loginPage(next, 'יותר מדי ניסיונות. המתן 15 דקות.'));
-    if (String(req.body?.code || '').trim() !== code) {
-      failedLogins.push(Date.now());
-      return res.status(401).type('html').send(loginPage(next, 'קוד שגוי.'));
-    }
-    res.cookie('lite_auth', accessToken(code), { maxAge: COOKIE_DAYS * 86400000, httpOnly: true, secure: true, sameSite: 'lax', path: '/lite' });
-    return res.redirect(303, next);
-  }
-  return res.status(200).type('html').send(loginPage(req.originalUrl, ''));
-});
 const TIMEOUT_MS = 12000;
 
 function isPublicAddress(address) {
