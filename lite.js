@@ -4,7 +4,6 @@ import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 
 export const liteRouter = express.Router();
-const MAX_BYTES = 750000;
 const TIMEOUT_MS = 12000;
 
 function isPublicAddress(address) {
@@ -50,7 +49,6 @@ async function validatePublicUrl(value) {
 }
 
 async function fetchPage(startUrl, options = {}) {
-  const maxBytes = options.maxBytes || MAX_BYTES;
   let url = await validatePublicUrl(startUrl);
   for (let redirects = 0; redirects <= 4; redirects++) {
     const controller = new AbortController();
@@ -74,7 +72,6 @@ async function fetchPage(startUrl, options = {}) {
     if (!type.includes('text/html') && !type.includes('text/plain') && !type.includes('application/xhtml')) {
       throw new Error('האתר אינו מחזיר דף טקסט או HTML');
     }
-    if (Number(response.headers.get('content-length') || 0) > maxBytes) throw new Error('הדף גדול מדי להצגה בטלפון');
     const reader = response.body && response.body.getReader();
     if (!reader) throw new Error('לא התקבל תוכן מהאתר');
     const chunks = [];
@@ -83,7 +80,6 @@ async function fetchPage(startUrl, options = {}) {
       const part = await reader.read();
       if (part.done) break;
       total += part.value.byteLength;
-      if (total > maxBytes) { await reader.cancel(); throw new Error('הדף גדול מדי להצגה בטלפון'); }
       chunks.push(part.value);
     }
     const bytes = new Uint8Array(total);
@@ -146,9 +142,6 @@ function simplifyHtml(source, pageUrl, preserveForms = false) {
   const title = (html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '')
     .replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim().slice(0, 100);
   let body = html.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i)?.[1] || html;
-  let clipped = false;
-  if (body.length > 65000) { body = body.slice(0, 65000); clipped = true; }
-  if (clipped) body += '<p><b>הדף קוצר כדי לחסוך בזיכרון של הטלפון.</b></p>';
   body = body.replace(/<a\b([^>]*?)href="(\/lite\?url=[^"]+)"([^>]*)>([\s\S]*?)<\/a>/gi,
     (whole, before, proxyHref, after, inner) => {
       let directHref = proxyHref;
