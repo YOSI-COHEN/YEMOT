@@ -455,9 +455,9 @@ async function extractResults(html, baseUrl, mode) {
 async function searchWeb(query) {
   // Run lightweight HTML search endpoints together and merge their results. Safe search is on.
   const providers = [
-    { name: 'DuckDuckGo', url: 'https://lite.duckduckgo.com/lite/?kp=1&q=' + encodeURIComponent(query), mode: 'ddg' },
-    { name: 'Bing', url: 'https://www.bing.com/search?adlt=strict&count=8&q=' + encodeURIComponent(query), mode: 'bing' },
-    { name: 'Google', url: 'https://www.google.com/search?safe=active&gbv=1&num=8&q=' + encodeURIComponent(query), mode: 'google' },
+    { name: 'DuckDuckGo', url: 'https://lite.duckduckgo.com/lite/?kl=il-he&kp=1&q=' + encodeURIComponent(query), mode: 'ddg' },
+    { name: 'Bing', url: 'https://www.bing.com/search?setlang=he&cc=IL&adlt=strict&count=8&q=' + encodeURIComponent(query), mode: 'bing' },
+    { name: 'Google', url: 'https://www.google.com/search?hl=he&gl=il&safe=active&gbv=1&num=8&q=' + encodeURIComponent(query), mode: 'google' },
     { name: 'Yahoo', url: 'https://search.yahoo.com/search?vm=r&p=' + encodeURIComponent(query), mode: 'yahoo' },
     { name: 'Brave', url: 'https://search.brave.com/search?safesearch=strict&q=' + encodeURIComponent(query), mode: 'brave' }
   ];
@@ -498,11 +498,17 @@ async function searchWeb(query) {
 
 function directSearchLinks(query) {
   const q = encodeURIComponent(query);
+  // Each link opens the results for the query, in Hebrew where the engine allows it, with safe search on.
   return [
-    { title: 'פתח תוצאות ב-Google', url: 'https://www.google.com/search?q=' + q, source: 'Google - חיפוש ישיר' },
-    { title: 'פתח תוצאות ב-Bing', url: 'https://www.bing.com/search?q=' + q, source: 'Bing - חיפוש ישיר' },
-    { title: 'פתח תוצאות ב-DuckDuckGo', url: 'https://duckduckgo.com/?q=' + q, source: 'DuckDuckGo - חיפוש ישיר' }
-  ];
+    ['Google', 'https://www.google.com/search?hl=he&gl=il&safe=active&q=' + q],
+    ['Bing', 'https://www.bing.com/search?setlang=he&cc=IL&adlt=strict&q=' + q],
+    ['DuckDuckGo', 'https://duckduckgo.com/?kl=il-he&kad=he_IL&kp=1&q=' + q],
+    ['Yahoo', 'https://search.yahoo.com/search?vm=r&p=' + q],
+    ['Brave', 'https://search.brave.com/search?safesearch=strict&q=' + q],
+    ['Yandex', 'https://yandex.com/search/?family=yes&text=' + q],
+    ['Mojeek', 'https://www.mojeek.com/search?safe=1&q=' + q],
+    ['ויקיפדיה', 'https://he.wikipedia.org/w/index.php?search=' + q]
+  ].map(([name, url]) => ({ title: 'פתח תוצאות ב-' + name, url, source: name + ' - חיפוש ישיר' }));
 }
 
 // Old phones run out of memory on large pages: keep only basic tags and split into small parts.
