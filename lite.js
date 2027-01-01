@@ -650,6 +650,17 @@ liteRouter.get('/wiki', async (req, res) => {
   return res.type('html').send(pageShell(content, 'ויקיפדיה בעברית', ''));
 });
 
+// Search engines block or break their results pages when fetched by the server,
+// so "open through server" on such a link runs the server's own search instead.
+function engineSearchQuery(value) {
+  let url;
+  try { url = new URL(value); } catch { return ''; }
+  const host = url.hostname.replace(/^www\./, '');
+  const isEngine = ['google.com', 'bing.com', 'search.yahoo.com', 'search.brave.com', 'duckduckgo.com', 'yandex.com', 'mojeek.com'].includes(host);
+  if (!isEngine || !['/', '/search', '/search/'].includes(url.pathname)) return '';
+  return (url.searchParams.get('q') || url.searchParams.get('p') || url.searchParams.get('text') || '').trim();
+}
+
 liteRouter.get('/', async (req, res) => {
   const requested = String(req.query.url || '').trim();
   const query = String(req.query.q || '').trim();
@@ -748,6 +759,8 @@ liteRouter.get('/', async (req, res) => {
       return res.status(502).type('html').send(pageShell(content, 'שגיאת חיפוש', ''));
     }
   }
+  const engineQuery = engineSearchQuery(requested);
+  if (engineQuery) return res.redirect(302, '/lite?q=' + encodeURIComponent(engineQuery));
   try {
     const page = await fetchPage(requested);
     if (page.type.includes('text/plain')) {
