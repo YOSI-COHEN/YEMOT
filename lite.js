@@ -290,20 +290,19 @@ export function configureLiteChat({ systemInstruction }) {
     ['תקשורת', [['בזק','https://www.bezeq.co.il'],['הוט','https://www.hot.net.il'],['פרטנר','https://www.partner.co.il'],['פלאפון','https://www.pelephone.co.il'],['סלקום','https://www.cellcom.co.il'],['הוט מובייל','https://www.hotmobile.co.il'],['גולן טלקום','https://www.golantelecom.co.il'],['רמי לוי תקשורת','https://mobile.rami-levy.co.il'],['019','https://019mobile.co.il'],['בדיקת מהירות גלישה','https://www.bezeq.co.il'],['פרי פקס','https://www.freefax.co.il'],['מי פקס','https://www.myfax.co.il']]]
   ];
 
-  const netfreePage = '<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8">' +
+  const netfreeShell = content => '<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width,initial-scale=1"><title>אתרים נפוצים - נטפרי</title></head><body>' +
-    '<h3>אתרים נפוצים - כל הקישורים</h3><p><a href="https://netfree.link/common-sites">המקור באתר נטפרי</a></p>' +
-    netfreeGroups.map(([group, links]) => '<h4>' + group + '</h4>' +
-      links.map(([label, href]) => {
-        const serverHref = '/lite?url=' + encodeURIComponent(href);
-        return '<p><b>' + label + '</b><br>' +
-          '<a href="' + serverHref + '">פתיחה דרך השרת</a> | ' +
-          '<a href="' + href + '">פתיחה באתר עצמו</a></p>';
-      }).join('')).join('') +
-    '<p><a href="/lite/">חזרה לדף הבית</a></p></body></html>';
+    content + '<p><a href="/lite/">חזרה לדף הבית</a></p></body></html>';
 
   liteRouter.get('/netfree-sites', (req, res) => {
-    res.status(200).set('Content-Type', 'text/html; charset=utf-8').send(netfreePage);
+    const index = Number.parseInt(req.query.g, 10);
+    const group = netfreeGroups[index];
+    const content = group
+      ? '<h3>' + group[0] + '</h3>' + group[1].map(([label, href]) => dualLinkHtml(label, href)).join('') +
+        '<p><a href="/lite/netfree-sites">כל הקטגוריות</a></p>'
+      : '<h3>אתרים נפוצים - לפי קטגוריות</h3><p><a href="https://netfree.link/common-sites">המקור באתר נטפרי</a></p>' +
+        netfreeGroups.map(([name], i) => '<p><a href="/lite/netfree-sites?g=' + i + '">' + name + '</a></p>').join('');
+    res.type('html').send(netfreeShell(content));
   });
 
   liteRouter.get('/chat', (req, res) => {
@@ -494,12 +493,59 @@ async function searchWeb(query) {
 
   // If server-side scraping is blocked or the providers change their HTML,
   // keep search usable on old phones by linking to each provider's own results.
+  return directSearchLinks(query);
+}
+
+function directSearchLinks(query) {
   const q = encodeURIComponent(query);
   return [
     { title: 'פתח תוצאות ב-Google', url: 'https://www.google.com/search?q=' + q, source: 'Google - חיפוש ישיר' },
     { title: 'פתח תוצאות ב-Bing', url: 'https://www.bing.com/search?q=' + q, source: 'Bing - חיפוש ישיר' },
     { title: 'פתח תוצאות ב-DuckDuckGo', url: 'https://duckduckgo.com/?q=' + q, source: 'DuckDuckGo - חיפוש ישיר' }
   ];
+}
+
+// Old phones run out of memory on large pages: keep only basic tags and split into small parts.
+const PART_BYTES = 8000;
+
+function compactHtml(body) {
+  return body
+    .replace(/<(\/?)([a-z][a-z0-9-]*)\b([^>]*)>/gi, (whole, slash, name, attrs) => {
+      const tag = name.toLowerCase();
+      if (tag === 'a') {
+        if (slash) return '</a>';
+        const href = attrs.match(/\shref="([^"]*)"/i);
+        return href ? '<a href="' + href[1] + '">' : '<a>';
+      }
+      if (['p', 'br', 'h1', 'h2', 'h3', 'h4', 'ul', 'ol', 'li', 'pre', 'b'].includes(tag)) return '<' + slash + tag + '>';
+      return slash && ['div', 'tr', 'table', 'section', 'article'].includes(tag) ? '<br>' : ' ';
+    })
+    // Links that had only an image are now empty: drop them and their direct-open twin.
+    .replace(/<a href="[^"]*">\s*<\/a>\s*(<a href="[^"]*">\[פתיחה באתר עצמו\]<\/a>)?/g, '')
+    .replace(/\s+/g, ' ')
+    .replace(/(<br>\s*){2,}/g, '<br>');
+}
+
+function splitParts(html) {
+  const parts = [];
+  let part = '';
+  // A whole link is one unit; long text is cut at spaces.
+  const units = html.match(/<a\b[^>]*>[\s\S]*?<\/a>|<[^>]*>|[^<]{1,1500}(?=\s|<|$)|[^<]{1,1500}|</g) || [];
+  for (const unit of units) {
+    if (part && Buffer.byteLength(part + unit) > PART_BYTES) { parts.push(part); part = ''; }
+    part += unit;
+  }
+  if (part.trim()) parts.push(part);
+  return parts.length ? parts : [''];
+}
+
+function partHtml(html, pageUrl, requestedPart) {
+  const parts = splitParts(html);
+  const current = Math.min(Math.max(parseInt(requestedPart, 10) || 1, 1), parts.length);
+  const link = (n, label) => '<a href="/lite?url=' + encodeURIComponent(pageUrl) + '&amp;p=' + n + '">' + label + '</a> ';
+  const nav = parts.length < 2 ? '' : '<p>חלק ' + current + ' מתוך ' + parts.length + '<br>' +
+    (current > 1 ? link(current - 1, 'הקודם') : '') + (current < parts.length ? link(current + 1, 'הבא') : '') + '</p>';
+  return '<div>' + parts[current - 1] + '</div>' + nav;
 }
 
 async function fetchWikiJson(urlValue) {
@@ -683,7 +729,10 @@ liteRouter.get('/', async (req, res) => {
         '<p><small>נמצא באמצעות: ' + escapeHtml(item.source || 'מנוע חיפוש') + '</small></p>' +
         dualLinkHtml(item.title, item.url) + '<hr>'
       ).join('') : '<p>לא נמצאו תוצאות. נסה מילים אחרות.</p>';
-      const content = '<h2>תוצאות חיפוש</h2>' + searchForm(query) + items;
+      // When there are server results, still offer the direct engine links below them.
+      const direct = results.some(item => item.source?.endsWith('חיפוש ישיר')) ? '' :
+        directSearchLinks(query).map(item => dualLinkHtml(item.title, item.url)).join('');
+      const content = '<h2>תוצאות חיפוש</h2>' + searchForm(query) + items + direct;
       return res.type('html').send(pageShell(content, 'חיפוש: ' + query, ''));
     } catch (error) {
       const content = '<h2>החיפוש באינטרנט לא הצליח</h2><p>' +
@@ -696,12 +745,12 @@ liteRouter.get('/', async (req, res) => {
   try {
     const page = await fetchPage(requested);
     if (page.type.includes('text/plain')) {
-      return res.type('html').send(pageShell('<h3>' + escapeHtml(page.url) + '</h3><pre>' +
-        escapeHtml(page.text) + '</pre>', 'תוכן טקסט', page.url));
+      return res.type('html').send(pageShell(partHtml('<pre>' + escapeHtml(page.text) + '</pre>', page.url, req.query.p),
+        'תוכן טקסט', page.url));
     }
     const simple = simplifyHtml(page.text, page.url);
-    return res.type('html').send(pageShell(searchForm() + '<h3>' + escapeHtml(simple.title) + '</h3><div>' +
-      simple.body + '</div>', simple.title, page.url));
+    return res.type('html').send(pageShell(searchForm() + '<h3>' + escapeHtml(simple.title) + '</h3>' +
+      partHtml(compactHtml(simple.body), page.url, req.query.p), simple.title, page.url));
   } catch (error) {
     return res.status(400).type('html').send(pageShell('<h3>לא ניתן לפתוח את האתר</h3><p>' +
       escapeHtml(error.message || 'אירעה שגיאה') + '</p>' + searchForm(), 'שגיאה', ''));
