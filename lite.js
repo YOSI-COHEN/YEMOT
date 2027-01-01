@@ -548,9 +548,9 @@ function splitParts(html) {
   return parts.length ? parts : [''];
 }
 
-// Translate the text between tags into Hebrew. Tries Google's free (unofficial) endpoint,
+// Translate lines of text. Tries Google's free (unofficial) endpoint,
 // and falls back to the chat service if the server is refused.
-const LANGUAGES = { iw: ['עברית', 'Hebrew'], en: ['אנגלית', 'English'], yi: ['אידיש', 'Yiddish'], ru: ['רוסית', 'Russian'] };
+const LANGUAGES = { iw: ['עברית', 'Hebrew'], en: ['אנגלית', 'English'], yi: ['אידיש', 'Yiddish'], ru: ['רוסית', 'Russian'], ar: ['ערבית', 'Arabic'] };
 
 async function translateBatch(lines, target = 'iw') {
   try {
@@ -578,41 +578,13 @@ async function translateBatch(lines, target = 'iw') {
   } catch (error) { console.warn('Model translate failed:', error.message); return null; }
 }
 
-async function translateHtml(html) {
-  const tokens = html.split(/(<[^>]*>)/);
-  const wanted = [];
-  tokens.forEach((token, i) => {
-    if (i % 2 === 0 && /[A-Za-z\u0400-\u04FF]/.test(token)) wanted.push([i, decodeHtml(token).replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim()]);
-  });
-  const batches = [];
-  let batch = [], size = 0;
-  for (const item of wanted) {
-    if (batch.length && size + item[1].length > 3000) { batches.push(batch); batch = []; size = 0; }
-    batch.push(item); size += item[1].length;
-  }
-  if (batch.length) batches.push(batch);
-  let failed = false;
-  await Promise.all(batches.map(async group => {
-    const out = await translateBatch(group.map(item => item[1]));
-    if (!out) { failed = true; return; }
-    group.forEach(([i], n) => { tokens[i] = ' ' + escapeHtml(out[n]) + ' '; });
-  }));
-  return (failed ? '<p><b>התרגום לא הצליח בחלק מהדף.</b></p>' : '') + tokens.join('');
-}
-
-function isRussianForum(value) {
-  try { return /(^|\.)4pda\.(to|ru)$/.test(new URL(value).hostname); } catch { return false; }
-}
-
 function partHtml(html, pageUrl, requestedPart, base = '/lite?url=' + encodeURIComponent(pageUrl)) {
   const parts = splitParts(html);
   const current = Math.min(Math.max(parseInt(requestedPart, 10) || 1, 1), parts.length);
   const link = (n, label) => '<a href="' + escapeHtml(base) + '&amp;p=' + n + '">' + label + '</a> ';
   const nav = parts.length < 2 ? '' : '<p>חלק ' + current + ' מתוך ' + parts.length + '<br>' +
     (current > 1 ? link(current - 1, 'הקודם') : '') + (current < parts.length ? link(current + 1, 'הבא') : '') + '</p>';
-  const wrap = content => nav + '<div>' + content + '</div>' + nav;
-  // 4PDA is in Russian: translate only the part being shown.
-  return isRussianForum(pageUrl) ? translateHtml(parts[current - 1]).then(wrap) : wrap(parts[current - 1]);
+  return nav + '<div>' + parts[current - 1] + '</div>' + nav;
 }
 
 async function fetchWikiJson(urlValue) {
@@ -887,6 +859,26 @@ liteRouter.get('/weather', async (req, res) => {
   } catch (error) { return serviceError(res, 'מזג אוויר', error); }
 });
 
+const ZMANIM = [['alotHaShachar', 'עלות השחר'], ['misheyakir', 'משיכיר'], ['sunrise', 'הנץ החמה'],
+  ['sofZmanShmaMGA', 'סוף זמן קריאת שמע – מג״א'], ['sofZmanShma', 'סוף זמן קריאת שמע – גר״א'],
+  ['sofZmanTfillaMGA', 'סוף זמן תפילה – מג״א'], ['sofZmanTfilla', 'סוף זמן תפילה – גר״א'], ['chatzot', 'חצות היום'],
+  ['minchaGedola', 'מנחה גדולה'], ['minchaKetana', 'מנחה קטנה'], ['plagHaMincha', 'פלג המנחה'], ['sunset', 'שקיעה'],
+  ['tzeit7083deg', 'צאת הכוכבים (7.083 מעלות)'], ['tzeit72min', 'צאת הכוכבים – 72 דקות']];
+
+async function zmanimHtml(index, date) {
+  const city = CITIES[index];
+  const links = '<p>' + CITIES.map(([name], i) => '<a href="/lite/calendar?c=' + i + '">' + name + '</a>').join(' | ') + '</p>';
+  try {
+    const data = await getJson('https://www.hebcal.com/zmanim?cfg=json&tzid=Asia/Jerusalem&latitude=' + city[1] + '&longitude=' + city[2] + '&date=' + date);
+    const rows = ZMANIM.filter(([key]) => data.times?.[key])
+      .map(([key, label]) => label + ': <b>' + escapeHtml(String(data.times[key]).slice(11, 16)) + '</b><br>').join('');
+    return '<h3>זמני היום – ' + city[0] + '</h3><p>' + rows + '</p><p><small>זמנים מחושבים לפי Hebcal; יש להשוות ללוח המקובל במקומך.</small></p>' + links;
+  } catch (error) {
+    console.warn('Zmanim failed:', error.message);
+    return '<h3>זמני היום</h3><p>לא ניתן לקבל את הזמנים כרגע.</p>' + links;
+  }
+}
+
 liteRouter.get('/calendar', async (req, res) => {
   try {
     const day = offset => new Date(Date.now() + offset * 86400000).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
@@ -897,9 +889,11 @@ liteRouter.get('/calendar', async (req, res) => {
     ]);
     const items = (events.items || []).map(item => '<p><b>' + escapeHtml(item.hebrew || item.title) + '</b><br>' +
       new Date(String(item.date).slice(0, 10) + 'T12:00:00Z').toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'numeric', timeZone: 'UTC' }) + '</p>').join('');
+    const cityIndex = CITIES[Number.parseInt(req.query.c, 10)] ? Number.parseInt(req.query.c, 10) : 0;
+    const zmanim = await zmanimHtml(cityIndex, today);
     const content = '<h2>לוח שנה עברי</h2><h3>' + escapeHtml(date.hebrew) + '</h3><p>' + today.split('-').reverse().join('/') +
       '<br><small>התאריך העברי הוא של שעות היום; לאחר השקיעה מתחיל התאריך הבא.</small></p>' +
-      '<h3>פרשות ומועדים ב-30 הימים הקרובים</h3>' + items + '<p><small>נתונים: Hebcal</small></p>';
+      zmanim + '<h3>פרשות ומועדים ב-30 הימים הקרובים</h3>' + items + '<p><small>נתונים: Hebcal</small></p>';
     return res.type('html').send(pageShell(content, 'לוח שנה עברי', ''));
   } catch (error) { return serviceError(res, 'לוח שנה עברי', error); }
 });
@@ -932,9 +926,6 @@ liteRouter.get('/', async (req, res) => {
     const shortcutHtml = shortcuts.map(([label, href]) => '<li>' + dualLinkHtml(label, href) + '</li>').join('');
     const home = '<h2>גלישה קלה</h2>' +
       '<p><a href="/lite/chat">צ\'אט – שאלה ותשובה</a></p>' +
-      '<p><b><a href="/lite?url=' + encodeURIComponent('https://4pda.to/forum/') + '">פורום 4PDA בתרגום לעברית</a></b><br>' +
-      '<a href="/lite?url=' + encodeURIComponent('https://4pda.to/forum/') + '">פתיחה דרך השרת</a> | ' +
-      '<a href="https://4pda.to/forum/">פתיחה באתר עצמו</a></p>' +
       '<p><a href="/lite/weather">מזג אוויר</a> | <a href="/lite/translate">מתרגם</a> | <a href="/lite/calendar">לוח שנה עברי</a></p>' +
       '<h3>פתיחת אתר או חיפוש</h3>' + searchForm() +
       '<p><small>אפשר גם לבחור אתר מהרשימה למטה. Google נפתח ישירות, מחוץ למצב הקריאה הקל.</small></p>' +
@@ -1013,12 +1004,12 @@ liteRouter.get('/', async (req, res) => {
   try {
     const page = await fetchPage(requested);
     if (page.type.includes('text/plain')) {
-      return res.type('html').send(pageShell(await partHtml('<pre>' + escapeHtml(page.text) + '</pre>', page.url, req.query.p),
+      return res.type('html').send(pageShell(partHtml('<pre>' + escapeHtml(page.text) + '</pre>', page.url, req.query.p),
         'תוכן טקסט', page.url));
     }
     const simple = simplifyHtml(page.text, page.url);
     return res.type('html').send(pageShell(searchForm() + '<h3>' + escapeHtml(simple.title) + '</h3>' +
-      await partHtml(compactHtml(simple.body), page.url, req.query.p), simple.title, page.url));
+      partHtml(compactHtml(simple.body), page.url, req.query.p), simple.title, page.url));
   } catch (error) {
     return res.status(400).type('html').send(pageShell('<h3>לא ניתן לפתוח את האתר</h3><p>' +
       escapeHtml(error.message || 'אירעה שגיאה') + '</p>' + searchForm(), 'שגיאה', ''));
