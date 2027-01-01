@@ -937,6 +937,35 @@ liteRouter.get('/calendar', async (req, res) => {
   } catch (error) { return serviceError(res, 'לוח שנה עברי', error); }
 });
 
+// ---- News headlines from the sites' public RSS feeds ----
+const NEWS_SOURCES = [['JDN', 'https://www.jdn.co.il/feed/'], ['לדעת', 'https://ladaat.co/feed/'], ['כל רגע', 'https://kore.co.il/feed/']];
+
+function parseFeed(xml) {
+  const field = (item, name) => plainText((item.match(new RegExp('<' + name + '\\b[^>]*>([\\s\\S]*?)</' + name + '>', 'i'))?.[1] || '')
+    .replace(/<!\[CDATA\[|\]\]>/g, ''));
+  return (xml.match(/<item\b[\s\S]*?<\/item>/gi) || []).slice(0, 12)
+    .map(item => ({ title: field(item, 'title'), url: field(item, 'link') }))
+    .filter(item => item.title && /^https?:\/\//i.test(item.url));
+}
+
+liteRouter.get('/news', async (req, res) => {
+  const index = NEWS_SOURCES[Number.parseInt(req.query.s, 10)] ? Number.parseInt(req.query.s, 10) : 0;
+  const [name, feed] = NEWS_SOURCES[index];
+  const tabs = '<p>' + NEWS_SOURCES.map(([label], i) => '<a href="/lite/news?s=' + i + '">' + label + '</a>').join(' | ') + '</p>';
+  try {
+    const response = await fetch(feed, { signal: AbortSignal.timeout(TIMEOUT_MS), headers: { 'User-Agent': 'Mozilla/5.0 (compatible; WebLite/1.0)' } });
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const items = parseFeed(decodeBytes(new Uint8Array(await response.arrayBuffer()), response.headers.get('content-type') || ''));
+    if (!items.length) throw new Error('no items in feed');
+    const list = items.map(item => dualLinkHtml(item.title, item.url)).join('<hr>');
+    return res.type('html').send(pageShell('<h2>חדשות – ' + name + '</h2>' + tabs + list, 'חדשות', ''));
+  } catch (error) {
+    console.warn('News failed:', name, error.message, error.cause?.code || '');
+    return res.status(502).type('html').send(pageShell('<h2>חדשות – ' + name + '</h2>' + tabs +
+      '<p>לא ניתן לקבל כותרות מהאתר הזה כרגע. נסה מקור אחר.</p>', 'חדשות', ''));
+  }
+});
+
 liteRouter.get('/', async (req, res) => {
   const requested = String(req.query.url || '').trim();
   const query = String(req.query.q || '').trim();
@@ -965,7 +994,7 @@ liteRouter.get('/', async (req, res) => {
     const shortcutHtml = shortcuts.map(([label, href]) => '<li>' + dualLinkHtml(label, href) + '</li>').join('');
     const home = '<h2>גלישה קלה</h2>' +
       '<p><a href="/lite/chat">צ\'אט – שאלה ותשובה</a></p>' +
-      '<p><a href="/lite/weather">מזג אוויר</a> | <a href="/lite/translate">מתרגם</a> | <a href="/lite/calendar">לוח שנה עברי</a></p>' +
+      '<p><a href="/lite/news">חדשות</a> | <a href="/lite/weather">מזג אוויר</a> | <a href="/lite/translate">מתרגם</a> | <a href="/lite/calendar">לוח שנה עברי</a></p>' +
       '<h3>פתיחת אתר או חיפוש</h3>' + searchForm() +
       '<p><small>אפשר גם לבחור אתר מהרשימה למטה. Google נפתח ישירות, מחוץ למצב הקריאה הקל.</small></p>' +
       '<hr><h3>חיפוש בוויקיפדיה</h3>' +
