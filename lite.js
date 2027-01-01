@@ -832,7 +832,8 @@ liteRouter.get('/', async (req, res) => {
     const shortcutHtml = shortcuts.map(([label, href]) => '<li>' + dualLinkHtml(label, href) + '</li>').join('');
     const home = '<h2>גלישה קלה</h2>' +
       '<p><a href="/lite/chat">צ\'אט – שאלה ותשובה</a></p>' +
-      '<p>פורום 4PDA בתרגום לעברית:<br><a href="/lite?url=' + encodeURIComponent('https://4pda.to/forum/') + '">פתיחה דרך השרת</a> | ' +
+      '<p><b><a href="/lite?url=' + encodeURIComponent('https://4pda.to/forum/') + '">פורום 4PDA בתרגום לעברית</a></b><br>' +
+      '<a href="/lite?url=' + encodeURIComponent('https://4pda.to/forum/') + '">פתיחה דרך השרת</a> | ' +
       '<a href="https://4pda.to/forum/">פתיחה באתר עצמו</a></p>' +
       '<h3>פתיחת אתר או חיפוש</h3>' + searchForm() +
       '<p><small>אפשר גם לבחור אתר מהרשימה למטה. Google נפתח ישירות, מחוץ למצב הקריאה הקל.</small></p>' +
