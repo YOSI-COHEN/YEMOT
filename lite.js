@@ -578,6 +578,45 @@ async function translateBatch(lines, target = 'iw') {
   } catch (error) { console.warn('Model translate failed:', error.message); return null; }
 }
 
+// Translate the text between tags into Hebrew; text that is already Hebrew is left as it is.
+async function translateHtml(html) {
+  const tokens = html.split(/(<[^>]*>)/);
+  const wanted = [];
+  tokens.forEach((token, i) => {
+    if (i % 2) return;
+    const text = decodeHtml(token).replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+    if (/(?![\u0590-\u05FF])\p{L}/u.test(text)) wanted.push([i, text]);
+  });
+  const batches = [];
+  let batch = [], size = 0;
+  for (const item of wanted) {
+    if (batch.length && size + item[1].length > 3000) { batches.push(batch); batch = []; size = 0; }
+    batch.push(item); size += item[1].length;
+  }
+  if (batch.length) batches.push(batch);
+  let failed = false;
+  await Promise.all(batches.map(async group => {
+    const out = await translateBatch(group.map(item => item[1]));
+    if (!out) { failed = true; return; }
+    group.forEach(([i], n) => { tokens[i] = ' ' + escapeHtml(out[n]) + ' '; });
+  }));
+  return (failed ? '<p><b>התרגום לא הצליח בחלק מהדף.</b></p>' : '') + tokens.join('');
+}
+
+// A proxied page, split into parts, with an option to show it in Hebrew.
+async function sitePart(html, pageUrl, requestedPart, translate) {
+  const own = '/lite?url=' + encodeURIComponent(pageUrl);
+  const part = Math.max(parseInt(requestedPart, 10) || 1, 1);
+  const toggle = '<p><a href="' + escapeHtml(own + '&p=' + part + (translate ? '' : '&tr=1')) + '">' +
+    (translate ? 'הצג בשפת המקור' : 'תרגם לעברית') + '</a></p>';
+  let content = partHtml(html, pageUrl, requestedPart, own + (translate ? '&tr=1' : ''));
+  if (translate) {
+    // Links on a translated page open translated as well.
+    content = (await translateHtml(content)).replace(/href="\/lite\?url=/g, 'href="/lite?tr=1&amp;url=');
+  }
+  return toggle + content;
+}
+
 function partHtml(html, pageUrl, requestedPart, base = '/lite?url=' + encodeURIComponent(pageUrl)) {
   const parts = splitParts(html);
   const current = Math.min(Math.max(parseInt(requestedPart, 10) || 1, 1), parts.length);
@@ -1004,12 +1043,12 @@ liteRouter.get('/', async (req, res) => {
   try {
     const page = await fetchPage(requested);
     if (page.type.includes('text/plain')) {
-      return res.type('html').send(pageShell(partHtml('<pre>' + escapeHtml(page.text) + '</pre>', page.url, req.query.p),
+      return res.type('html').send(pageShell(await sitePart('<pre>' + escapeHtml(page.text) + '</pre>', page.url, req.query.p, req.query.tr === '1'),
         'תוכן טקסט', page.url));
     }
     const simple = simplifyHtml(page.text, page.url);
     return res.type('html').send(pageShell(searchForm() + '<h3>' + escapeHtml(simple.title) + '</h3>' +
-      partHtml(compactHtml(simple.body), page.url, req.query.p), simple.title, page.url));
+      await sitePart(compactHtml(simple.body), page.url, req.query.p, req.query.tr === '1'), simple.title, page.url));
   } catch (error) {
     return res.status(400).type('html').send(pageShell('<h3>לא ניתן לפתוח את האתר</h3><p>' +
       escapeHtml(error.message || 'אירעה שגיאה') + '</p>' + searchForm(), 'שגיאה', ''));
