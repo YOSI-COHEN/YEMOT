@@ -194,15 +194,8 @@ export function configureLiteChat({ systemInstruction }) {
     return answer.trim();
   }
 
-  const simpleLinksPage = (heading, links) => {
-    const items = links.map(([label, href]) => dualLinkHtml(label, href)).join('');
-    return '<!doctype html><html><head><meta charset="utf-8">' +
-      '<meta name="viewport" content="width=device-width,initial-scale=1">' +
-      '<title>' + heading + '</title></head><body>' +
-      '<h3>' + heading + '</h3>' + items +
-      '<p><a href="/lite/">BACK TO HOME</a></p>' +
-      '</body></html>';
-  };
+  const simpleLinksPage = (heading, links) => pageShell('<h3>' + heading + '</h3>' +
+    links.map(([label, href]) => dualLinkHtml(label, href)).join(''), heading, '');
 
   const aiLinks = [
     ['CHATGPT - FREE PLAN', 'https://chatgpt.com/'],
@@ -290,9 +283,7 @@ export function configureLiteChat({ systemInstruction }) {
     ['תקשורת', [['בזק','https://www.bezeq.co.il'],['הוט','https://www.hot.net.il'],['פרטנר','https://www.partner.co.il'],['פלאפון','https://www.pelephone.co.il'],['סלקום','https://www.cellcom.co.il'],['הוט מובייל','https://www.hotmobile.co.il'],['גולן טלקום','https://www.golantelecom.co.il'],['רמי לוי תקשורת','https://mobile.rami-levy.co.il'],['019','https://019mobile.co.il'],['בדיקת מהירות גלישה','https://www.bezeq.co.il'],['פרי פקס','https://www.freefax.co.il'],['מי פקס','https://www.myfax.co.il']]]
   ];
 
-  const netfreeShell = content => '<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8">' +
-    '<meta name="viewport" content="width=device-width,initial-scale=1"><title>אתרים נפוצים - נטפרי</title></head><body>' +
-    content + '<p><a href="/lite/">חזרה לדף הבית</a></p></body></html>';
+  const netfreeShell = content => pageShell(content, 'אתרים נפוצים - נטפרי', '');
 
   liteRouter.get('/netfree-sites', (req, res) => {
     const index = Number.parseInt(req.query.g, 10);
@@ -374,7 +365,9 @@ function pageShell(content, title, currentUrl) {
   return '<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width,initial-scale=1"><title>' + escapeHtml(title || 'גלישה קלה') + '</title>' +
     '<style>body{font-family:Arial,sans-serif;font-size:18px;line-height:1.55;margin:12px auto;padding:0 10px;max-width:760px;background:#f4f6f8;color:#172033}a{color:#124f91}input{box-sizing:border-box;font-size:18px;width:100%;padding:11px;margin:7px 0;border:1px solid #aebdce;border-radius:7px}button{font-size:18px;padding:10px 18px;border:0;border-radius:7px;background:#174f83;color:#fff}hr{border:0;border-top:1px solid #dce2e8;margin:14px 0}h2{font-size:23px;color:#163d62}h3{font-size:20px}img,video,iframe{display:none}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#fff;padding:9px;border-radius:7px;border:1px solid #e1e6eb}form{background:#fff;padding:10px;border-radius:8px}p{overflow-wrap:anywhere}</style></head><body>' +
-    content + '</body></html>';
+    '<p><a name="top"></a><a href="/lite/">לדף הבית</a> | <a href="#bottom">לסוף הדף</a></p>' +
+    content +
+    '<p><a name="bottom"></a><a href="/lite/">לדף הבית</a> | <a href="#top">לראש הדף</a></p></body></html>';
 }
 
 function decodeHtml(value) {
@@ -545,13 +538,13 @@ function splitParts(html) {
   return parts.length ? parts : [''];
 }
 
-function partHtml(html, pageUrl, requestedPart) {
+function partHtml(html, pageUrl, requestedPart, base = '/lite?url=' + encodeURIComponent(pageUrl)) {
   const parts = splitParts(html);
   const current = Math.min(Math.max(parseInt(requestedPart, 10) || 1, 1), parts.length);
-  const link = (n, label) => '<a href="/lite?url=' + encodeURIComponent(pageUrl) + '&amp;p=' + n + '">' + label + '</a> ';
+  const link = (n, label) => '<a href="' + escapeHtml(base) + '&amp;p=' + n + '">' + label + '</a> ';
   const nav = parts.length < 2 ? '' : '<p>חלק ' + current + ' מתוך ' + parts.length + '<br>' +
     (current > 1 ? link(current - 1, 'הקודם') : '') + (current < parts.length ? link(current + 1, 'הבא') : '') + '</p>';
-  return '<div>' + parts[current - 1] + '</div>' + nav;
+  return nav + '<div>' + parts[current - 1] + '</div>' + nav;
 }
 
 async function fetchWikiJson(urlValue) {
@@ -661,6 +654,92 @@ function engineSearchQuery(value) {
   return (url.searchParams.get('q') || url.searchParams.get('p') || url.searchParams.get('text') || '').trim();
 }
 
+const FORUM = 'https://mitmachim.top';
+
+async function forumJson(path) {
+  let url = FORUM + '/api' + path;
+  for (let i = 0; i < 3; i++) {
+    const response = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS),
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; WebLite/1.0)', 'Accept': 'application/json' } });
+    let next = response.headers.get('location');
+    if (!next) {
+      if (!response.ok) {
+        console.warn('Forum request failed:', response.status);
+        throw new Error([401, 403].includes(response.status) ? 'הפורום אינו מאפשר את הפעולה הזו בלי התחברות, או שהוא חוסם את השרת' : 'הפורום החזיר שגיאה: ' + response.status);
+      }
+      const data = await response.json();
+      if (typeof data !== 'string') return data;
+      next = data; // NodeBB answers a moved topic with the new path as a JSON string
+    }
+    const target = new URL(next, FORUM);
+    url = FORUM + (target.pathname.startsWith('/api/') ? '' : '/api') + target.pathname + target.search;
+  }
+  throw new Error('לא ניתן לפתוח את הדף בפורום');
+}
+
+const forumSearchForm = '<form method="get" action="/lite/forum"><input name="q" type="text" placeholder="חיפוש בפורום" dir="auto"><button type="submit">חפש</button></form>';
+
+function forumTopicLinks(topics) {
+  return topics.map(topic => dualLinkHtml(decodeHtml(topic.titleRaw || plainText(topic.title)), FORUM + '/topic/' + Number(topic.tid))).join('<hr>');
+}
+
+function forumError(res, error) {
+  console.warn('Forum reader error:', error.message, error.cause?.code || '');
+  return res.status(502).type('html').send(pageShell('<h3>לא ניתן לפתוח את הפורום</h3><p>' + escapeHtml(error.message) +
+    '</p><p><a href="' + FORUM + '/">פתיחה באתר עצמו</a></p>', 'שגיאה', ''));
+}
+
+liteRouter.get('/forum', async (req, res) => {
+  const query = String(req.query.q || '').trim().slice(0, 120);
+  const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+  try {
+    let list, more = '';
+    if (query) {
+      const data = await forumJson('/search?in=titlesposts&term=' + encodeURIComponent(query));
+      const topics = new Map((data.posts || []).filter(post => post.topic).map(post => [post.topic.tid, post.topic]));
+      list = forumTopicLinks([...topics.values()]);
+    } else {
+      const data = await forumJson('/recent?page=' + page);
+      list = forumTopicLinks(data.topics || []);
+      more = '<p>' + (page > 1 ? '<a href="/lite/forum?page=' + (page - 1) + '">הקודם</a> ' : '') +
+        '<a href="/lite/forum?page=' + (page + 1) + '">נושאים נוספים</a></p>';
+    }
+    const content = '<h2>מתמחים טופ</h2>' + forumSearchForm + '<h3>' + (query ? 'תוצאות חיפוש' : 'נושאים אחרונים') + '</h3>' +
+      (list || '<p>לא נמצאו נושאים.</p>') + more;
+    return res.type('html').send(pageShell(content, 'מתמחים טופ', ''));
+  } catch (error) { return forumError(res, error); }
+});
+
+liteRouter.get('/forum/topic', async (req, res) => {
+  const tid = parseInt(req.query.tid, 10);
+  const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+  if (!tid) return res.redirect(302, '/lite/forum');
+  try {
+    const data = await forumJson('/topic/' + tid + '?page=' + page);
+    const posts = (data.posts || []).map(post => '<p><b>' + escapeHtml(decodeHtml(post.user?.username || 'אורח')) + ':</b></p>' +
+      compactHtml(simplifyHtml(String(post.content || ''), FORUM + '/').body) + '<br>——<br>').join('');
+    const base = '/lite/forum/topic?tid=' + tid + '&page=' + page;
+    const pageCount = data.pagination?.pageCount || 1;
+    const pager = pageCount < 2 ? '' : '<p>עמוד ' + page + ' מתוך ' + pageCount + '<br>' +
+      (page > 1 ? '<a href="/lite/forum/topic?tid=' + tid + '&amp;page=' + (page - 1) + '">עמוד קודם</a> ' : '') +
+      (page < pageCount ? '<a href="/lite/forum/topic?tid=' + tid + '&amp;page=' + (page + 1) + '">עמוד הבא</a>' : '') + '</p>';
+    const title = decodeHtml(data.titleRaw || plainText(data.title));
+    const content = '<p><a href="/lite/forum">לרשימת הנושאים</a></p><h3>' + escapeHtml(title) + '</h3>' +
+      partHtml(posts, '', req.query.p, base) + pager;
+    return res.type('html').send(pageShell(content, title, ''));
+  } catch (error) { return forumError(res, error); }
+});
+
+// "Open through server" on a forum link goes to the text reader.
+function forumReaderPath(value) {
+  let url;
+  try { url = new URL(value); } catch { return ''; }
+  if (url.hostname !== 'mitmachim.top') return '';
+  if (url.pathname === '/' || url.pathname === '/recent') return '/lite/forum';
+  const topic = url.pathname.match(/^\/topic\/(\d+)/);
+  return topic ? '/lite/forum/topic?tid=' + topic[1] : '';
+}
+
 liteRouter.get('/', async (req, res) => {
   const requested = String(req.query.url || '').trim();
   const query = String(req.query.q || '').trim();
@@ -689,6 +768,7 @@ liteRouter.get('/', async (req, res) => {
     const shortcutHtml = shortcuts.map(([label, href]) => '<li>' + dualLinkHtml(label, href) + '</li>').join('');
     const home = '<h2>גלישה קלה</h2>' +
       '<p><a href="/lite/chat">צ\'אט – שאלה ותשובה</a></p>' +
+      '<p><a href="/lite/forum">פורום מתמחים טופ – קריאה קלה</a></p>' +
       '<h3>פתיחת אתר או חיפוש</h3>' + searchForm() +
       '<p><small>אפשר גם לבחור אתר מהרשימה למטה. Google נפתח ישירות, מחוץ למצב הקריאה הקל.</small></p>' +
       '<hr><h3>חיפוש בוויקיפדיה</h3>' +
@@ -759,6 +839,8 @@ liteRouter.get('/', async (req, res) => {
       return res.status(502).type('html').send(pageShell(content, 'שגיאת חיפוש', ''));
     }
   }
+  const forumPath = forumReaderPath(requested);
+  if (forumPath) return res.redirect(302, forumPath);
   const engineQuery = engineSearchQuery(requested);
   if (engineQuery) return res.redirect(302, '/lite?q=' + encodeURIComponent(engineQuery));
   try {
